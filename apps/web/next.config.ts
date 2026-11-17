@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: monorepoRoot,
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    agentUpgrade: "security",
+  },
   async rewrites() {
     // Keep browser cookies on the web origin; only the server knows the API host.
     const apiOrigin = process.env.API_ORIGIN || "http://localhost:8787";
