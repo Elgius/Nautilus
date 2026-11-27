@@ -6,6 +6,8 @@ import { generateAvatarPreview } from '../src/avatar-generation'
 import { streamPrivateRoomAgent } from '../src/private-room-agent-stream'
 import type { Bindings } from '../src/env'
 import type { BotAvatarDesign } from '../../../shared/avatar-design'
+import { agentRunErrorMessage } from '../../../shared/agent-errors'
+import { errorDiagnostics } from '../src/skill-operation-error'
 
 type ProviderRequest = {
   model: string; store: boolean; max_output_tokens: number; input: unknown
@@ -96,6 +98,27 @@ test('OpenAI streaming translates to both the existing UI stream and private roo
     for await (const text of streamPrivateRoomAgent(env, profile, [{ role: 'user', content: 'Hello privately' }], new AbortController().signal)) chunks.push(text)
     expect(chunks.join('')).toBe('Hello Scout')
   } finally { fetch.mockRestore() }
+})
+
+test('a deactivated OpenAI account gives room users a fixed message and logs safe provider metadata', async () => {
+  const fetch = mockFetch(async () => Response.json({
+    error: { message: 'private provider account details', type: 'invalid_request_error', code: 'account_deactivated', param: null },
+  }, { status: 401 }))
+  const log = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const stream = streamPrivateRoomAgent(env, profile, [{ role: 'user', content: 'Hello privately' }], new AbortController().signal)
+    const result = await stream.next().catch((error: unknown) => error)
+    expect(result).toMatchObject({ code: 'MODEL_ACCOUNT_DEACTIVATED' })
+    expect(agentRunErrorMessage('MODEL_ACCOUNT_DEACTIVATED', 0)).toContain('Contact your server administrator.')
+    expect(errorDiagnostics(result)).toMatchObject({ providerStatus: 401, providerCode: 'account_deactivated' })
+    const failures = log.mock.calls
+      .filter(([label]) => label === '[agent-call]')
+      .map(([, record]) => JSON.parse(String(record)))
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toMatchObject({ event: 'call.failed', stepNumber: 0, providerStatus: 401, providerCode: 'account_deactivated' })
+    expect(JSON.stringify(failures)).not.toContain('private provider account details')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  } finally { log.mockRestore(); fetch.mockRestore() }
 })
 
 test('OpenAI HTTP quota and throttling errors retain safe avatar classifications without retries', async () => {

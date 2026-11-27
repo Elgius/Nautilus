@@ -1,4 +1,4 @@
-import type { GenerateTextEndEvent, GenerateTextStartEvent, GenerateTextStepEndEvent, GenerateTextStepStartEvent, ToolExecutionEndEvent, ToolExecutionStartEvent } from 'ai'
+import type { GenerateTextEndEvent, GenerateTextStartEvent, GenerateTextStepEndEvent, GenerateTextStepErrorEvent, GenerateTextStepStartEvent, ToolExecutionEndEvent, ToolExecutionStartEvent } from 'ai'
 import { SkillOperationError, errorDiagnostics } from './skill-operation-error'
 import type { AgentOperationIssue } from '../../../shared/agent-errors'
 
@@ -46,8 +46,8 @@ export function agentCallLogging(context: Record<string, string>, onIssue?: (iss
       steps.set(`${callId}:${stepNumber}`, Date.now())
       log('step.started', { callId, stepNumber, modelId })
     },
-    onStepError: ({ callId, stepNumber }: GenerateTextStepStartEvent) => {
-      if (!awaitingResult) end('call.failed', { callId, stepNumber })
+    onStepError: ({ callId, stepNumber, error }: GenerateTextStepErrorEvent) => {
+      if (!awaitingResult) end('call.failed', { callId, stepNumber, ...errorDiagnostics(error) })
     },
     onStepEnd: ({ callId, stepNumber, finishReason, usage }: GenerateTextStepEndEvent) => {
       const key = `${callId}:${stepNumber}`, start = steps.get(key)

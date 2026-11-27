@@ -5,6 +5,7 @@ export const agentErrorMessages = {
   RUN_INTERRUPTED: 'The agent was interrupted.',
   STEP_LIMIT_REACHED: 'The agent reached its work limit.',
   MODEL_REQUEST_FAILED: 'The AI service could not complete the request.',
+  MODEL_ACCOUNT_DEACTIVATED: 'The OpenAI API account for room agents is deactivated. Contact your server administrator.',
   MODEL_STREAM_INTERRUPTED: 'The connection to the AI service ended unexpectedly.',
   MODEL_OUTPUT_LIMIT: 'The AI response reached its output limit.',
   EMPTY_RESPONSE: 'The agent finished without a reply.',

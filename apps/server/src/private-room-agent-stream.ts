@@ -6,7 +6,12 @@ import type { PrivateAgentMessage, PrivateAgentProfile } from './private-room-ag
 import type { PipelineStage } from './agent-pipeline'
 import { parseDocumentPreview } from '../../../shared/document-preview'
 import type { AgentOperationIssue } from '../../../shared/agent-errors'
-import { AgentRunError } from './skill-operation-error'
+import { AgentRunError, isModelAccountDeactivated } from './skill-operation-error'
+
+function modelRequestError(error: unknown) {
+  const code = isModelAccountDeactivated(error) ? 'MODEL_ACCOUNT_DEACTIVATED' : 'MODEL_REQUEST_FAILED'
+  return new AgentRunError(code, { cause: error })
+}
 
 export async function* streamPrivateRoomAgent(env: Bindings, profile: PrivateAgentProfile, messages: PrivateAgentMessage[], signal: AbortSignal, resolveModel = createAgentModel, skills: AgentSkill[] = [], options: { stage?: (stage: PipelineStage) => void; toolCallConcurrency?: number; reasoning?: 'low' | 'medium' | 'high'; tool?: (call: HubToolCall) => Promise<void>; steps?: number; timeout?: number; loggingContext?: Record<string, string>; onIssue?: (issue: AgentOperationIssue) => void; preview?: (toolCallId: string, input: string | null) => Promise<void> } = {}) {
   // Use one authoritative deadline so an SDK timer cannot race our error code.
@@ -18,7 +23,10 @@ export async function* streamPrivateRoomAgent(env: Bindings, profile: PrivateAge
     ? 'RUN_TIMEOUT' : signal.aborted ? 'RUN_CANCELLED' : 'MODEL_STREAM_INTERRUPTED'
   let result
   try { result = await agent.stream({ messages, abortSignal: activeSignal }) }
-  catch (error) { throw new AgentRunError(activeSignal.aborted ? interruptionCode() : 'MODEL_REQUEST_FAILED', { cause: error }) }
+  catch (error) {
+    if (activeSignal.aborted) throw new AgentRunError(interruptionCode(), { cause: error })
+    throw modelRequestError(error)
+  }
   let finished = false
   let askedUser = false
   let firstDelta = true
@@ -81,7 +89,7 @@ export async function* streamPrivateRoomAgent(env: Bindings, profile: PrivateAge
         inputs.delete(part.toolCallId)
         await options.preview?.(part.toolCallId, null)
       }
-      if (part.type === 'error') throw new AgentRunError('MODEL_REQUEST_FAILED', { cause: part.error })
+      if (part.type === 'error') throw modelRequestError(part.error)
       if (part.type === 'abort') throw new AgentRunError(interruptionCode())
       if (part.type === 'text-delta') yield part.text
       if (part.type === 'finish') {
