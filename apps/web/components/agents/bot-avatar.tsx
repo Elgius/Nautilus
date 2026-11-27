@@ -25,6 +25,7 @@ export function BotAvatar({ design, animated, mood, state }: {
     const options = {
       definition: design.definition,
       color: design.color,
+      material: "fluffy" as const,
       mood,
       state,
       followPointer: animated && state === undefined,

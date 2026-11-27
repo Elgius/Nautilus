@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { workspaceFetch } from "@/lib/workspace-data";
 import type { ActivityDetail, ActivityPage, ActivityRun, ActivityStatus } from "../../../../shared/agent-activity";
+import { PageHeading } from "./page-heading";
 import { ViewLoading } from "./view-boundary";
 import "./agent-activity.css";
 import { AgentReply } from "@/components/room/private-agent-conversation";
@@ -104,30 +105,33 @@ export function AgentActivity({ organizationId, userId }: { organizationId: stri
   }
   const runs = [...new Map((data?.flatMap((page) => page.runs) ?? []).map((run) => [runKey(run), run])).values()];
   const first = data?.[0], hasFilters = !!(roomId || agentId || status || from || to);
-  return <section className="full-panel agent-activity" aria-label="Personal agent activity">
-    <div className="section-heading"><div><h2>Workspace timeline</h2><p>Your agent requests, results, and saved changes.</p></div><Badge variant="outline">Only your requests</Badge></div>
-    <div className="agent-activity-filters">
-      <label>Agent<ChoiceMenu label="Filter by agent" value={agentId} onValueChange={setAgentId} options={[{ value: "", label: "All agents" }, ...(first?.agents.map(({ id, name }) => ({ value: id, label: name })) ?? [])]} /></label>
-      <label>Room<ChoiceMenu label="Filter by room" value={roomId} onValueChange={setRoomId} options={[{ value: "", label: "All rooms" }, ...(first?.rooms.map(({ id, name }) => ({ value: id, label: name })) ?? [])]} /></label>
-      <label>Status<ChoiceMenu label="Filter by status" value={status} onValueChange={setStatus} options={[{ value: "", label: "All statuses" }, ...Object.entries(statusLabels).map(([value, label]) => ({ value, label }))]} /></label>
-      <label>From<input aria-label="Activity from date" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-      <label>To<input aria-label="Activity to date" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
-      <Button variant="outline" size="sm" disabled={isValidating || syncingHistory} onClick={() => void mutate()}><RefreshCw size={14} />Refresh</Button>
-      {hasFilters && <Button variant="ghost" size="sm" onClick={() => { setRoomId(""); setAgentId(""); setStatus(""); setFrom(""); setTo(""); }}>Clear filters</Button>}
-    </div>
-    {invalidDates && <p role="alert">Choose an end date on or after the start date.</p>}
-    <div className="agent-activity-notice">
-      <p>Load past requests from your rooms, five rooms at a time.</p>
-      {historyCursor !== null && <Button variant="outline" size="sm" disabled={syncingHistory} onClick={() => void loadHistory()}>{syncingHistory ? "Loading room history…" : historyError ? "Retry history import" : historyCursor ? "Load more room history" : "Load room history"}</Button>}
-      {syncingHistory && <p role="status">Checking room history…</p>}
-      {historyError && <p role="alert">Room history couldn’t be imported. Try again to continue from the same batch.</p>}
-      {historyCursor === null && <p role="status">Room history is up to date.</p>}
-    </div>
-    {error && <div role="alert" className="agent-activity-notice"><p>Couldn’t load your activity.</p><Button variant="outline" onClick={() => void mutate()}>Retry activity</Button></div>}
-    {!data && !error && !invalidDates && <ViewLoading />}
-    {!!first?.active.length && !invalidDates && <aside className="agent-activity-live" aria-label="Working now"><h3><span />Working now</h3><ul>{first.active.map((run) => <li key={runKey(run)}><strong>{run.agentName}</strong><span>{run.status === "queued" ? "Queued" : run.activities.length ? run.activities.map((a) => `${a.agentName}: ${a.phase}${a.target ? ` · ${a.target}` : ""}`).join("; ") : "Running"}</span><Link href={roomHref(run.roomId)}>{run.roomName}</Link></li>)}</ul></aside>}
-    {!invalidDates && <div className="agent-activity-list">{runs.map((run) => <RunCard key={runKey(run)} run={run} base={base} userId={userId} />)}</div>}
-    {data && !runs.length && !error && !invalidDates && !syncingHistory && <div className="agent-activity-empty"><Activity size={28} /><h3>{hasFilters ? "No matching requests" : "Your agent work starts here"}</h3><p>{hasFilters ? "Try a different agent, room, status, or date range." : "Ask an agent to work in a room. Your requests and their results will appear here."}</p>{!hasFilters && <Link href="/?view=Rooms">Go to rooms</Link>}</div>}
-    {!!data?.at(-1)?.nextCursor && !invalidDates && <Button variant="outline" disabled={isValidating} onClick={() => void setSize(size + 1)}>{isValidating ? "Loading…" : "Load more activity"}</Button>}
-  </section>;
+  return <>
+    <PageHeading title="Workspace timeline" description="Your agent requests, results, and saved changes."
+      action={<Button variant="outline" disabled={isValidating || syncingHistory} onClick={() => void mutate()}><RefreshCw size={14} />Refresh</Button>} />
+    <section className="full-panel agent-activity" aria-label="Personal agent activity">
+      <Badge variant="outline" className="mb-4">Only your requests</Badge>
+      <div className="agent-activity-filters">
+        <label>Agent<ChoiceMenu label="Filter by agent" value={agentId} onValueChange={setAgentId} options={[{ value: "", label: "All agents" }, ...(first?.agents.map(({ id, name }) => ({ value: id, label: name })) ?? [])]} /></label>
+        <label>Room<ChoiceMenu label="Filter by room" value={roomId} onValueChange={setRoomId} options={[{ value: "", label: "All rooms" }, ...(first?.rooms.map(({ id, name }) => ({ value: id, label: name })) ?? [])]} /></label>
+        <label>Status<ChoiceMenu label="Filter by status" value={status} onValueChange={setStatus} options={[{ value: "", label: "All statuses" }, ...Object.entries(statusLabels).map(([value, label]) => ({ value, label }))]} /></label>
+        <label>From<input aria-label="Activity from date" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label>To<input aria-label="Activity to date" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+        {hasFilters && <Button variant="ghost" size="sm" onClick={() => { setRoomId(""); setAgentId(""); setStatus(""); setFrom(""); setTo(""); }}>Clear filters</Button>}
+      </div>
+      {invalidDates && <p role="alert">Choose an end date on or after the start date.</p>}
+      <div className="agent-activity-notice">
+        <p>Load past requests from your rooms, five rooms at a time.</p>
+        {historyCursor !== null && <Button variant="outline" size="sm" disabled={syncingHistory} onClick={() => void loadHistory()}>{syncingHistory ? "Loading room history…" : historyError ? "Retry history import" : historyCursor ? "Load more room history" : "Load room history"}</Button>}
+        {syncingHistory && <p role="status">Checking room history…</p>}
+        {historyError && <p role="alert">Room history couldn’t be imported. Try again to continue from the same batch.</p>}
+        {historyCursor === null && <p role="status">Room history is up to date.</p>}
+      </div>
+      {error && <div role="alert" className="agent-activity-notice"><p>Couldn’t load your activity.</p><Button variant="outline" onClick={() => void mutate()}>Retry activity</Button></div>}
+      {!data && !error && !invalidDates && <ViewLoading />}
+      {!!first?.active.length && !invalidDates && <aside className="agent-activity-live" aria-label="Working now"><h3><span />Working now</h3><ul>{first.active.map((run) => <li key={runKey(run)}><strong>{run.agentName}</strong><span>{run.status === "queued" ? "Queued" : run.activities.length ? run.activities.map((a) => `${a.agentName}: ${a.phase}${a.target ? ` · ${a.target}` : ""}`).join("; ") : "Running"}</span><Link href={roomHref(run.roomId)}>{run.roomName}</Link></li>)}</ul></aside>}
+      {!invalidDates && <div className="agent-activity-list">{runs.map((run) => <RunCard key={runKey(run)} run={run} base={base} userId={userId} />)}</div>}
+      {data && !runs.length && !error && !invalidDates && !syncingHistory && <div className="agent-activity-empty"><Activity size={28} /><h3>{hasFilters ? "No matching requests" : "Your agent work starts here"}</h3><p>{hasFilters ? "Try a different agent, room, status, or date range." : "Ask an agent to work in a room. Your requests and their results will appear here."}</p>{!hasFilters && <Link href="/?view=Rooms">Go to rooms</Link>}</div>}
+      {!!data?.at(-1)?.nextCursor && !invalidDates && <Button variant="outline" disabled={isValidating} onClick={() => void setSize(size + 1)}>{isValidating ? "Loading…" : "Load more activity"}</Button>}
+    </section>
+  </>;
 }

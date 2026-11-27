@@ -1,0 +1,423 @@
+.overview-hero {
+  --panel: #253779;
+  --panel-ink: #f7f9ff;
+  --panel-muted: #c9d4f5;
+  --signal-review: #f7c67e;
+  --signal-working: #a9bdff;
+  --signal-ready: #8ddfc9;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  padding: clamp(24px, 4vw, 54px);
+  background: var(--panel);
+  color: var(--panel-ink);
+  border-radius: 20px 20px 6px 6px;
+}
+
+.overview-intro h1 {
+  max-width: none;
+  color: inherit;
+  font-size: clamp(2rem, 4.2vw, 4.5rem);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.065em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.overview-intro p {
+  margin-block: 15px 26px;
+  max-width: 36ch;
+  color: var(--panel-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.overview-intro .overview-create {
+  min-height: 42px;
+  padding-inline: 15px;
+  background: var(--panel-ink);
+  color: var(--panel);
+}
+
+.overview-intro .overview-create:hover {
+  background: var(--panel-muted);
+  color: var(--panel);
+}
+
+.overview-intro .overview-create:focus-visible {
+  outline: 2px solid var(--panel-ink);
+  outline-offset: 3px;
+}
+
+.overview-status-board {
+  min-width: 0;
+}
+
+.overview-status-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-end: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--panel-muted) 30%, transparent);
+}
+
+.overview-status-heading h2 {
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.overview-status-heading > span,
+.overview-status-list dt {
+  color: var(--panel-muted);
+  font-size: 0.8rem;
+}
+
+.overview-status-list {
+  display: grid;
+  gap: 15px;
+  margin-block-start: 17px;
+}
+
+.overview-status-row {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.overview-status-row[data-tone="review"] { --signal: var(--signal-review); }
+.overview-status-row[data-tone="working"] { --signal: var(--signal-working); }
+.overview-status-row[data-tone="ready"] { --signal: var(--signal-ready); }
+
+.overview-status-row dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(2.25rem, auto);
+  align-items: center;
+  gap: 12px;
+}
+
+.overview-track {
+  display: block;
+  height: 12px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--panel-muted) 16%, var(--panel));
+}
+
+.overview-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--signal);
+}
+
+.overview-count {
+  color: var(--signal);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.overview-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 8px 40px;
+  border: 1px solid var(--border);
+  border-radius: 6px 6px 16px 16px;
+  background: var(--card);
+}
+
+.overview-shortcuts a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 13px clamp(12px, 2vw, 25px);
+  color: var(--foreground);
+}
+
+.overview-shortcuts a + a {
+  border-inline-start: 1px solid var(--border);
+}
+
+.overview-shortcuts a:hover {
+  background: var(--muted);
+}
+
+.overview-shortcuts a:focus-visible,
+.overview-rooms-heading a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.overview-shortcuts svg,
+.overview-rooms-heading a {
+  color: var(--muted-foreground);
+}
+
+.overview-shortcuts strong,
+.overview-shortcuts small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.overview-shortcuts strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.overview-shortcuts small {
+  margin-block-start: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.workspace-room-browser {
+  container: room-browser / inline-size;
+  padding-block-end: 34px;
+}
+
+.overview-rooms-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-block-end: 14px;
+}
+
+.overview-rooms-heading h2 {
+  color: var(--foreground);
+  font-size: clamp(1.375rem, 2.8vw, 1.875rem);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.overview-rooms-heading a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 2px;
+  font-size: 0.8125rem;
+  text-align: end;
+}
+
+.overview-rooms-heading a:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.workspace-room-browser .room-toolbar {
+  flex-wrap: wrap;
+  margin-block-end: 16px;
+}
+
+.workspace-room-browser .room-filters {
+  flex-wrap: wrap;
+}
+
+.workspace-room-browser .room-filters button,
+.workspace-room-browser .search-input input {
+  min-height: 38px;
+  font-size: 0.8125rem;
+}
+
+.workspace-room-browser .layout-toggle {
+  height: 38px;
+}
+
+.workspace-room-browser .layout-toggle button {
+  width: 32px;
+}
+
+.workspace-room-browser .room-grid:not(.list-view) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+
+.workspace-room-browser .room-card {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 18px 0;
+  border-radius: 12px;
+  box-shadow: none;
+  transition: none;
+}
+
+.workspace-room-browser .room-card:last-child {
+  grid-column: auto;
+}
+
+.workspace-room-browser .room-symbol {
+  flex-shrink: 0;
+}
+
+.workspace-room-browser .room-status,
+.workspace-room-browser .room-agent-tags > span,
+.workspace-room-browser .room-card-footer > :is(span, small) {
+  font-size: 0.6875rem;
+}
+
+.workspace-room-browser .room-status {
+  --room-signal: #4059a4;
+  color: var(--room-signal);
+  background: color-mix(in srgb, var(--room-signal) 11%, var(--card));
+}
+
+.workspace-room-browser .room-status.ready { --room-signal: #1c6b57; }
+.workspace-room-browser .room-status.needs-review { --room-signal: #884b15; }
+
+.dark .workspace-room-browser .room-status { --room-signal: #a9bdff; }
+.dark .workspace-room-browser .room-status.ready { --room-signal: #8ddfc9; }
+.dark .workspace-room-browser .room-status.needs-review { --room-signal: #f7c67e; }
+
+.workspace-room-browser .room-title {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.workspace-room-browser .room-title::after {
+  border-radius: 12px;
+}
+
+.workspace-room-browser .room-title > svg {
+  opacity: 1;
+}
+
+.workspace-room-browser .room-description {
+  min-height: auto;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.workspace-room-browser .room-agent-tags > span {
+  height: auto;
+  min-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-room-browser .room-agent-tags > .category-tag {
+  margin-inline-start: 0;
+}
+
+.workspace-room-browser .room-card-footer {
+  flex-wrap: wrap;
+  margin-block-start: auto;
+}
+
+.workspace-room-browser .member-stack:empty,
+.workspace-room-browser .room-file-types:empty {
+  display: none;
+}
+
+.workspace-room-browser .empty-state,
+.overview-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.workspace-room-browser .empty-state h3,
+.overview-empty h3 {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.workspace-room-browser .empty-state p,
+.overview-empty p {
+  font-size: 0.8125rem;
+}
+
+.overview-empty button {
+  margin-block-start: 4px;
+}
+
+@container room-browser (min-width: 660px) {
+  .workspace-room-browser .list-view .room-card {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-areas:
+      "status title files"
+      "status description files"
+      "status agents footer";
+    gap: 8px 20px;
+    padding: 14px 18px;
+  }
+
+  .workspace-room-browser .list-view .room-card-top { grid-area: status; margin: 0; }
+  .workspace-room-browser .list-view .room-title { grid-area: title; }
+  .workspace-room-browser .list-view .room-description { grid-area: description; }
+  .workspace-room-browser .list-view .room-file-types { grid-area: files; }
+  .workspace-room-browser .list-view .room-agent-tags { grid-area: agents; margin: 0; }
+  .workspace-room-browser .list-view .room-card-footer { grid-area: footer; padding: 0; border: 0; }
+}
+
+@media (max-width: 940px) {
+  .overview-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .overview-intro h1 {
+    text-wrap: wrap;
+  }
+}
+
+@media (max-width: 620px) {
+  .overview-hero {
+    gap: 23px;
+  }
+
+  .overview-intro p {
+    margin-block: 10px 16px;
+  }
+
+  .overview-status-list {
+    gap: 8px;
+    margin-block-start: 12px;
+  }
+
+  .overview-shortcuts {
+    margin-block-end: 28px;
+  }
+
+  .overview-shortcuts a {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 5px;
+    padding: 10px;
+  }
+
+  .overview-shortcuts a > svg:first-child {
+    width: 16px;
+    height: 16px;
+  }
+
+  .overview-shortcuts a > svg:last-child {
+    display: none;
+  }
+
+  .overview-shortcuts strong,
+  .overview-shortcuts small {
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview-hero button,
+  .workspace-room-browser button {
+    transition: none;
+    translate: none;
+  }
+}

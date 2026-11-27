@@ -106,6 +106,8 @@
 }
 .agent-profile-dialog {
   max-height: calc(100dvh - 32px);
+}
+.agent-profile-dialog, .agent-profile-drawer {
   overflow-y: auto;
   padding: 26px;
 }
@@ -148,6 +150,22 @@
   font-size: 9px;
   margin-top: 7px;
 }
+.agent-profile-drawer .agent-avatar-editor {
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+.agent-profile-drawer .agent-avatar-preview > .agent-avatar {
+  width: 144px;
+  height: 144px;
+}
+.agent-profile-drawer .agent-avatar-preview > .agent-avatar > svg:not(.agent-shape) {
+  width: 64px;
+  height: 64px;
+}
+.agent-profile-drawer .agent-upload-actions {
+  justify-content: center;
+}
 .agent-avatar-presets legend,
 .agent-avatar-colors legend,
 .agent-profile-field label {
@@ -176,6 +194,13 @@
   border-color: var(--primary);
   background: var(--background);
 }
+.agent-profile-drawer .agent-avatar-presets button {
+  padding: 0;
+}
+.agent-profile-drawer .agent-avatar-presets .agent-shape {
+  width: 24px;
+  height: 24px;
+}
 .agent-avatar-colors button.agent-avatar {
   width: 29px;
   height: 29px;
@@ -184,6 +209,10 @@
 .agent-avatar-colors button[aria-pressed="true"] {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
+}
+.agent-profile-drawer .agent-avatar-colors button.agent-avatar {
+  background: color-mix(in srgb, var(--agent-color) 50%, var(--popover));
+  color: var(--popover-foreground);
 }
 .agent-profile-field > p {
   margin: -3px 0 9px;
@@ -270,7 +299,7 @@
   .agent-profile-button small {
     font-size: 10px;
   }
-  .agent-profile-dialog {
+  .agent-profile-dialog, .agent-profile-drawer {
     padding: 22px 18px;
   }
   .agent-profile-footer {

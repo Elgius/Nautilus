@@ -1,0 +1,120 @@
+.workspace-planner {
+  container: planner / inline-size;
+  min-width: 0;
+}
+
+.planner-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.planner-room-filter {
+  width: min(190px, 100%);
+  min-height: 32px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--card);
+  padding-inline: 10px;
+  font-size: 0.8125rem;
+}
+
+.planner-search-tools {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.planner-search-tools > div:first-child {
+  min-width: 0;
+}
+
+.planner-board {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scroll-snap-type: x proximity;
+}
+
+.planner-board > section {
+  flex: 1 0 min(100%, 240px);
+  min-width: 0;
+  min-height: clamp(300px, 55dvh, 580px);
+  scroll-snap-align: start;
+}
+
+.planner-list {
+  display: grid;
+  gap: 12px;
+}
+
+.planner-list .planner-empty-lane {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-block: 6px;
+}
+
+.planner-list .planner-empty-lane > svg {
+  display: none;
+}
+
+.planner-list .planner-empty-lane button {
+  margin: 0;
+}
+
+.planner-note {
+  margin-block-start: 12px;
+}
+
+.workspace-planner > [role="alert"],
+.workspace-planner > p:not(.planner-note, .sr-only) {
+  margin-block-end: 12px;
+}
+
+@container planner (width < 570px) {
+  .planner-search-tools {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@container planner (width < 380px) {
+  .planner-room-filter {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .planner-search-tools input {
+    font-size: 0.8125rem;
+  }
+}
+
+.planner-agenda {
+  overflow-wrap: anywhere;
+}
+
+@container planner (width < 702px) {
+  .planner-agenda {
+    table-layout: fixed;
+  }
+
+  .planner-agenda th:first-child {
+    width: 46%;
+  }
+
+  .planner-agenda :is(th, td) {
+    padding-inline: 8px;
+  }
+}

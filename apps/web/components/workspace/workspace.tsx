@@ -4,6 +4,8 @@ import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { useState, Suspense, type ReactNode, type FormEvent } from "react";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import useSWR from "swr";
+import { fetchHubUnread, HubSessionChanged, hubUnreadKey } from "@/lib/hub-history";
 import { type Room } from "@/lib/room-data";
 import { roomRequest, toRoom, type RoomRecord } from "@/lib/room-client";
 import { type Agent, type AgentProfile, type AgentCreationInput } from "@/lib/agent-data";
@@ -20,7 +22,6 @@ import { canManageOrganization, initials } from "@/lib/auth-types";
 import {
   Activity,
   ArrowDownLeft,
-  ArrowRight,
   ArrowUpRight,
   Bell,
   BookOpen,
@@ -66,6 +67,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import dynamic from "next/dynamic";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { ViewBoundary, ViewLoading } from "./view-boundary";
+import { WorkspaceOverview } from "./workspace-overview";
+import { PageHeading } from "./page-heading";
 
 const AgentActivity = dynamic(() => import("./agent-activity").then((module) => module.AgentActivity), { loading: ViewLoading });
 const KnowledgeBase = dynamic(() => import("@/components/knowledge/knowledge-base").then((module) => module.KnowledgeBase), { loading: ViewLoading });
@@ -148,10 +151,14 @@ export function Workspace({ children }: { children?: ReactNode }) {
     "room" | "agent" | "invite" | "help" | "notifications" | null
   >(null);
   const [notice, setNotice] = useState("");
-  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
+  const [editingProfile, setEditingProfile] = useState<{ id: string; presentation: "dialog" | "drawer" } | null>(null);
   const viewNeedsAgents = ["Overview", "Rooms", "Agents"].includes(view);
-  const needsAgents = viewNeedsAgents || modal === "room" || modal === "agent" || editingAgentId !== null;
+  const needsAgents = viewNeedsAgents || modal === "room" || modal === "agent" || editingProfile !== null;
   const { rooms: roomData, agents: agentData } = useWorkspaceData(session.activeOrganization!.id, needsAgents);
+  const unread = useSWR(hubUnreadKey(session.activeOrganization!.id, session.user.id), fetchHubUnread, {
+    refreshInterval: 30_000,
+    shouldRetryOnError: (error) => !(error instanceof HubSessionChanged),
+  });
   const rooms = roomData.data ?? [];
   const agents = agentData.data ?? [];
   const setRooms = (change: (current: Room[]) => Room[]) => { void roomData.mutate((current) => change(current ?? []), { revalidate: true }); };
@@ -159,7 +166,7 @@ export function Workspace({ children }: { children?: ReactNode }) {
   const needsRooms = view === "Overview" || view === "Rooms" || view === "Agents";
   const dataError = (needsRooms && roomData.error) || (viewNeedsAgents && agentData.error);
   const waitingForData = (needsRooms && !roomData.data) || (viewNeedsAgents && !agentData.data);
-  const editingAgent = agents.find((agent) => agent.id === editingAgentId);
+  const editingAgent = agents.find((agent) => agent.id === editingProfile?.id);
   const [selectedAgentIds, setSelectedAgents] = useState<string[] | null>(null);
   const selectedAgents = selectedAgentIds ?? (agents[0] ? [agents[0].id] : []);
   const visibleRooms = rooms.filter(
@@ -170,12 +177,13 @@ export function Workspace({ children }: { children?: ReactNode }) {
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
-  const workingAgents = agents.filter(
-    (agent) => agent.status === "Working",
-  ).length;
   function navigate(next: View) {
     router.push(next === "Kanban" ? "/kanban" : next === "Calendar" ? "/calendar" : `/?view=${next}`);
     setSearch("");
+  }
+  function openCreateRoom() {
+    setNotice("");
+    setModal("room");
   }
   function addEvent(agent: string, action: string, target: string) {
     setEvents((previous) => [
@@ -229,7 +237,7 @@ export function Workspace({ children }: { children?: ReactNode }) {
       setModal(null);
       setNotice("");
       navigate("Agents");
-      setEditingAgentId(agent.id);
+      setEditingProfile({ id: agent.id, presentation: "dialog" });
       return null;
     } catch (error) {
       return errorMessage(error);
@@ -320,7 +328,7 @@ export function Workspace({ children }: { children?: ReactNode }) {
           roomsLoading={roomData.isLoading}
           roomsError={roomData.error ? "Couldn’t refresh starred rooms." : undefined}
           onRetryRooms={() => void roomData.mutate()}
-          agentCount={agentData.data?.length}
+          unreadAgentMessages={unread.error instanceof HubSessionChanged ? undefined : unread.data?.count}
           onNavigate={navigate}
           onPrefetch={prefetchView}
           onNavigateLink={() => setSearch("")}
@@ -361,87 +369,29 @@ export function Workspace({ children }: { children?: ReactNode }) {
             <Suspense fallback={<ViewLoading />}>
             {dataError && <div role="alert" className="mb-4 rounded-xl border p-4"><p>{dataError.message}</p><Button variant="outline" className="mt-2" onClick={() => { if (needsRooms) void roomData.mutate(); if (needsAgents) void agentData.mutate(); }}>Retry loading</Button></div>}
             {waitingForData ? (!dataError && <ViewLoading />) : <>
-            {view !== "Agents" && view !== "Documents" && view !== "Kanban" && view !== "Calendar" && (
-              <div className="page-heading">
-                {view === "Knowledge" ? <div>
-                  <h1>Knowledge</h1>
-                  <p>Findings from explicitly tagged documents and room messages.</p>
-                </div> : <h1>{view}{view === "Rooms" && <span className="ml-2 text-muted-foreground">{rooms.length}</span>}</h1>}
-                <Button
-                  className="primary-action"
-                  onClick={() => {
-                    setNotice("");
-                    setModal("room");
-                  }}
-                >
-                  <Plus size={16} />
-                  Create room
-                </Button>
-              </div>
+            {(view === "Rooms" || view === "Knowledge") && (
+              <PageHeading
+                title={view === "Rooms" ? <>Rooms <span className="ml-1 text-muted-foreground">{rooms.length}</span></> : "Knowledge"}
+                description={view === "Knowledge" ? "Findings from explicitly tagged documents and room messages." : undefined}
+                action={<Button onClick={openCreateRoom}><Plus size={16} />Create room</Button>}
+              />
             )}
             {(view === "Kanban" || view === "Calendar") && <Planner key={`${session.user.id}:${session.activeOrganization?.id}`} organizationId={session.activeOrganization!.id} mode={view} storageKey={`nautilus:planner:v1:${session.user.id}:${session.activeOrganization?.id}`} />}
             {view === "Documents" && <RoomDocumentLibrary organizationId={session.activeOrganization!.id} onOpen={openRoom} />}
             {(view === "Overview" || view === "Rooms") && (
               <>
                 {view === "Overview" && (
-                  <>
-                    <section
-                      className="stats-grid"
-                      aria-label="Workspace statistics"
-                    >
-                      {[
-                        {
-                          label: "Active rooms",
-                          value: rooms.length,
-                          icon: MessageSquare,
-                          color: "green",
-                        },
-                        {
-                          label: "Agents on your team",
-                          value: agents.length,
-                          icon: Bot,
-                          detail: `${workingAgents} working right now`,
-                          color: "violet",
-                        },
-                        {
-                          label: "Documents",
-                          value: rooms.reduce(
-                            (sum, room) => sum + room.documentCount,
-                            0,
-                          ),
-                          icon: Check,
-                          detail: "Across your rooms",
-                          color: "orange",
-                        },
-                        {
-                          label: "Team members",
-                          value: 5,
-                          icon: Users,
-                          detail: "Sample count",
-                          color: "blue",
-                        },
-                      ].map(({ label, value, icon: Icon, detail, color }) => (
-                        <div className="stat-card" key={label}>
-                          <div>
-                            <span>{label}</span>
-                            <span className={`stat-icon ${color}`}>
-                              <Icon size={17} />
-                            </span>
-                          </div>
-                          <strong>{value.toString().padStart(2, "0")}</strong>
-                          {detail && <small>{detail}</small>}
-                        </div>
-                      ))}
-                    </section>
-                  </>
+                  <WorkspaceOverview workspaceName={workspaceName} rooms={rooms} agents={agents} onCreateRoom={openCreateRoom} />
                 )}
-                <section className="rooms-section">
+                <section className="workspace-room-browser"
+                  aria-labelledby={view === "Overview" ? "overview-rooms-title" : undefined}
+                >
                   {view === "Overview" && (
-                    <div className="section-heading">
-                      <h2>Your rooms <span>{rooms.length}</span></h2>
-                      <Button variant="ghost" size="sm" className="text-link" onClick={() => navigate("Rooms")}>
-                        View all rooms <ArrowRight size={14} />
-                      </Button>
+                    <div className="overview-rooms-heading">
+                      <h2 id="overview-rooms-title">Your rooms</h2>
+                      <Link href="/?view=Rooms" onNavigate={() => setSearch("")}>
+                        View all rooms <ChevronRight size={15} aria-hidden="true" />
+                      </Link>
                     </div>
                   )}
                   <div className="room-toolbar">
@@ -581,12 +531,19 @@ export function Workspace({ children }: { children?: ReactNode }) {
                       </article>
                     ))}
                   </div>
-                  {visibleRooms.length === 0 && (
+                  {view === "Overview" && rooms.length === 0 ? (
+                    <div className="overview-empty">
+                      <MessageSquare size={24} aria-hidden="true" />
+                      <h3>Start with a room</h3>
+                      <p>Bring your agents and documents together around a piece of work.</p>
+                      <Button variant="outline" onClick={openCreateRoom}>Create your first room</Button>
+                    </div>
+                  ) : visibleRooms.length === 0 && (
                     <div className="empty-state">
                       <Search size={25} />
                       <h3>No rooms found</h3>
                       <p>
-                        Try another search or create a space for something new.
+                        {view === "Overview" ? "Change your search or clear the selected filter." : "Try another search or create a space for something new."}
                       </p>
                       <Button
                         variant="outline"
@@ -603,13 +560,14 @@ export function Workspace({ children }: { children?: ReactNode }) {
               </>
             )}
             {view === "Agents" && <AgentHub userId={session.user.id} key={`${session.user.id}:${session.activeOrganization!.id}`} organizationId={session.activeOrganization!.id}
-              agents={agents} rooms={rooms} onEdit={setEditingAgentId} onOpenRoom={openRoom}
+              agents={agents} rooms={rooms} onEdit={(id) => setEditingProfile({ id, presentation: "drawer" })} onOpenRoom={openRoom}
               onCreate={() => { setNotice(""); setModal("agent"); }}
               onCreateRoom={(id) => { setSelectedAgents([id]); setNotice(""); setModal("room"); }} />}
             {view === "Activity" && <ViewBoundary><AgentActivity key={`${session.activeOrganization!.id}:${session.user.id}`} organizationId={session.activeOrganization!.id} userId={session.user.id} /></ViewBoundary>}
             {view === "Knowledge" && <ViewBoundary><KnowledgeBase key={session.activeOrganization!.id} organizationId={session.activeOrganization!.id} /></ViewBoundary>}
             {view === "Settings" && (
               <>
+              <PageHeading title="Settings" />
               <ThemeSettings />
               <section className="settings-panel">
                 <h2>Workspace details</h2>
@@ -794,12 +752,13 @@ export function Workspace({ children }: { children?: ReactNode }) {
             onCreate={createAgent}
           />
         )}
-        {editingAgent && (
+        {editingAgent && editingProfile && (
           <AgentProfileDialog
             key={editingAgent.id}
             agent={editingAgent}
+            presentation={editingProfile.presentation}
             organizationId={session.activeOrganization?.id}
-            onClose={() => setEditingAgentId(null)}
+            onClose={() => setEditingProfile(null)}
             onSave={(profile) => saveAgent(editingAgent.id, editingAgent.name, profile)}
           />
         )}

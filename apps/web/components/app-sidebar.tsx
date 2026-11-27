@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 
 import {
-  Bot,
   Building2,
+  ChevronsUpDown,
   CircleHelp,
   Hash,
   Settings2,
@@ -33,6 +33,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import "./app-sidebar.css";
 import type { LucideIcon } from "lucide-react";
 
 export type WorkspaceView =
@@ -54,7 +55,7 @@ type AppSidebarProps = {
   roomsLoading?: boolean;
   roomsError?: string;
   onRetryRooms?: () => void;
-  agentCount?: number;
+  unreadAgentMessages?: number;
   onPrefetch?: (view: WorkspaceView) => void;
   onNavigateLink?: () => void;
   onNavigate: (view: WorkspaceView) => void;
@@ -67,7 +68,7 @@ export function AppSidebar({
   view,
   navigation,
   rooms,
-  agentCount,
+  unreadAgentMessages,
   roomsLoading,
   roomsError,
   onRetryRooms,
@@ -84,21 +85,17 @@ export function AppSidebar({
     action();
   }
   return (
-    <Sidebar collapsible="icon" variant="sidebar">
-      <SidebarHeader>
+    <Sidebar collapsible="icon" variant="sidebar" className="workspace-sidebar">
+      <SidebarHeader className="workspace-sidebar-header">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger
-                render={<SidebarMenuButton size="lg" tooltip={workspaceName} />}
+                render={<SidebarMenuButton className="workspace-sidebar-switcher" size="lg" tooltip={workspaceName} aria-label={`${workspaceName} workspace menu`} />}
               >
-                <BrandMark />
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">
-                    {workspaceName}
-                  </span>
-                  <span className="text-xs">Agents hub · Team workspace</span>
-                </div>
+                <BrandMark className="workspace-sidebar-mark" />
+                <span className="workspace-sidebar-name">{workspaceName}</span>
+                <ChevronsUpDown className="workspace-sidebar-disclosure" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 side={isMobile ? "bottom" : "right"}
@@ -107,7 +104,7 @@ export function AppSidebar({
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Workspace</DropdownMenuLabel>
                   <DropdownMenuItem
-                    onClick={() => router.push("/organizations")}
+                    onClick={() => run(() => router.push("/organizations"))}
                   >
                     <Building2 />
                     Switch organisation
@@ -117,12 +114,6 @@ export function AppSidebar({
                   >
                     <Settings2 />
                     Workspace settings
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => run(() => onAction("invite"))}
-                  >
-                    <Users />
-                    Invite teammates
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
@@ -139,7 +130,7 @@ export function AppSidebar({
             href: label === "Kanban" ? "/kanban" : label === "Calendar" ? "/calendar" : `/?view=${label}`,
             onClick: () => run(() => onNavigateLink?.()),
             onPrefetch: () => onPrefetch?.(label),
-            badge: label === "Agents" ? agentCount : undefined,
+            unreadCount: label === "Agents" ? unreadAgentMessages : undefined,
           }))}
         />
         <NavProjects
@@ -156,17 +147,8 @@ export function AppSidebar({
             }))}
           onCreate={() => run(() => onAction("room"))}
         />
-        <div className="mt-auto p-2 group-data-[collapsible=icon]:hidden">
-          <div className="rounded-lg border border-sidebar-border/20 p-3 text-sm">
-            <Bot className="mb-2 size-5" />
-            <p className="font-medium">Better, together.</p>
-            <p className="mt-1 text-xs text-sidebar-foreground/70">
-              Bring your people and agents into one shared space.
-            </p>
-          </div>
-        </div>
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="workspace-sidebar-footer">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton

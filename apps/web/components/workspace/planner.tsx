@@ -1,20 +1,22 @@
 "use client";
 
 import { ChoiceMenu } from "@/components/ui/choice-menu";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, Circle, CircleCheck, CircleDashed, CircleDot, Columns3, List, ListFilter, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { CalendarDays, Circle, CircleCheck, CircleDashed, CircleDot, Columns3, Ellipsis, List, ListFilter, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { usePlanner, type PlannerTask } from '@/lib/planner-client';
 import { roomRequest } from '@/lib/room-client';
 import { TaskExecution } from './task-execution';
 import { TaskCalendar } from "./task-calendar";
+import { PageHeading } from "./page-heading";
+import "./planner.css";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const statusIcons = { "To do": Circle, "In progress": CircleDot, "In review": CircleDashed, Done: CircleCheck };
 const statuses = ["To do", "In progress", "In review", "Done"] as const;
@@ -39,7 +41,17 @@ export function Planner({ mode, storageKey, organizationId }: { mode: "Kanban" |
   const [announcement, setAnnouncement] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [layout, setLayout] = useState("board");
+  const [chosenLayout, setLayout] = useState<string | null>(null);
+  const plannerRef = useRef<HTMLElement>(null);
+  const [plannerWidth, setPlannerWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const element = plannerRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setPlannerWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const layout = chosenLayout ?? (plannerWidth !== null && plannerWidth < 996 ? "list" : "board");
   const [statusFilter, setStatusFilter] = useState("All tasks");
   const [fields, setFields] = useState({ description: false, status: true, date: true });
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
@@ -101,17 +113,16 @@ export function Planner({ mode, storageKey, organizationId }: { mode: "Kanban" |
     );
   }
   return (
-    <section className="space-y-6">
-      <div className="page-heading">
-        <h1>{mode}</h1>
-        <Button onClick={() => add()} disabled={!!readError || busy}><Plus />Add task</Button>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-5">
-        {<DropdownMenu>
+    <section ref={plannerRef} className="workspace-planner">
+      <PageHeading title={mode} action={<Button onClick={() => add()} disabled={!!readError || busy}><Plus />Add task</Button>} />
+      <div className="planner-toolbar">
+        <ChoiceMenu label="Filter tasks by room" className="planner-room-filter" value={roomFilter} onValueChange={setRoomFilter}
+          options={[{ value: "", label: "All joined rooms" }, ...rooms.map(({ id, name }) => ({ value: id, label: name }))]} />
+        <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" />}><ListFilter />{statusFilter === "All tasks" ? "Filters and views" : statusFilter}{statusFilter !== "All tasks" && <span className="size-1.5 rounded-full bg-primary" />}</DropdownMenuTrigger>
           <DropdownMenuContent className="w-52"><DropdownMenuGroup><DropdownMenuLabel>Filter by status</DropdownMenuLabel><DropdownMenuRadioGroup value={statusFilter} onValueChange={setStatusFilter}>{["All tasks", ...statuses].map((status) => <DropdownMenuRadioItem closeOnClick key={status} value={status}>{status}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuGroup></DropdownMenuContent>
-        </DropdownMenu>}
-        <div className="ml-auto flex w-full max-w-full items-center justify-end gap-2 sm:w-auto sm:flex-1">
+        </DropdownMenu>
+        <div className="planner-search-tools">
           <div className="relative w-full sm:max-w-72"><Search aria-hidden="true" className="absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Search tasks" placeholder="Search tasks…" className="pl-9" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
           {mode === "Kanban" && <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" />}><SlidersHorizontal />Display</DropdownMenuTrigger>
@@ -120,31 +131,36 @@ export function Planner({ mode, storageKey, organizationId }: { mode: "Kanban" |
               <DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuLabel>Card properties</DropdownMenuLabel>{([['status', 'Status'], ['date', 'Due date'], ['description', 'Description']] as const).map(([key, label]) => <DropdownMenuCheckboxItem key={key} checked={fields[key]} closeOnClick={false} onCheckedChange={(checked) => setFields((current) => ({ ...current, [key]: checked }))} className="py-2.5">{label}</DropdownMenuCheckboxItem>)}</DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>}
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Planner actions" />}><Ellipsis /></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => void mutate().catch(() => undefined)}>Refresh</DropdownMenuItem>
+              <DropdownMenuItem disabled={busy || !roomFilter || !!readError} onClick={() => void importLocal()}>Import browser tasks into selected room</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="text-sm">Room <ChoiceMenu label="Filter tasks by room" className={selectClass} value={roomFilter} onValueChange={setRoomFilter} options={[{ value: "", label: "All joined rooms" }, ...rooms.map(({ id, name }) => ({ value: id, label: name }))]} /></label>
-        <Button variant="outline" disabled={busy || !roomFilter || !!readError} onClick={() => void importLocal()}>Import browser tasks into selected room</Button>
-        <Button variant="ghost" onClick={() => void mutate().catch(() => undefined)}>Refresh</Button>
       </div>
       {!isLoading && !loadError && !rooms.length && <p>Join a room to create tasks and assign agents.</p>}
       {(error || readError) && <p role="alert" className="text-sm text-destructive">{error || readError}</p>}
       <p role="status" className="sr-only">{announcement}</p>
       {mode === "Kanban" ? (
-        <div className={layout === "board" ? "flex items-stretch gap-4 overflow-x-auto pb-3" : "space-y-4"}>
+        <div className={layout === "board" ? "planner-board" : "planner-list"}
+          role={layout === "board" ? "region" : undefined}
+          aria-label={layout === "board" ? "Kanban board" : undefined}
+          tabIndex={layout === "board" ? 0 : undefined}>
           {statuses.filter((status) => statusFilter === "All tasks" || statusFilter === status).map((status) => {
             const cards = filtered.filter((task) => task.status === status);
             const StatusIcon = statusIcons[status];
-            return <section key={status} aria-label={status} onDragOver={(event) => { if (dragging) { event.preventDefault(); setDropTarget(status); } }} onDrop={(event) => { event.preventDefault(); if (dragging && event.dataTransfer.getData("text/plain") === dragging) move(dragging, status); setDragging(null); setDropTarget(null); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }} className={`rounded-2xl border p-3 transition-colors ${layout === "board" ? "min-h-[max(420px,calc(100dvh-310px))] min-w-[280px] flex-1" : ""} ${dropTarget === status ? "border-primary/50 bg-primary/10" : "border-border/40 bg-muted"}`}>
+            return <section key={status} aria-label={status} onDragOver={(event) => { if (dragging) { event.preventDefault(); setDropTarget(status); } }} onDrop={(event) => { event.preventDefault(); if (dragging && event.dataTransfer.getData("text/plain") === dragging) move(dragging, status); setDragging(null); setDropTarget(null); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }} className={`rounded-2xl border p-3 transition-colors ${dropTarget === status ? "border-primary/50 bg-primary/10" : "border-border/40 bg-muted"}`}>
               <div className="mb-3 flex items-center gap-2 px-1"><StatusIcon aria-hidden="true" className="size-4 text-primary" /><h2 className="text-sm font-semibold">{status}</h2><Badge variant="outline" className="rounded-md bg-card font-normal">{cards.length}</Badge><Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={`Add task to ${status}`} onClick={() => add(status)} disabled={!!readError || busy}><Plus /></Button></div>
-              <div className="space-y-3">{cards.map(taskCard)}{cards.length === 0 && <div className="rounded-xl border border-dashed border-border/80 px-4 py-8 text-center"><StatusIcon aria-hidden="true" className="mx-auto mb-3 size-6 text-primary/40" /><p className="text-xs text-muted-foreground">{query ? "No matching tasks." : "No tasks yet"}</p><Button variant="ghost" size="sm" className="mt-2 text-xs text-muted-foreground" onClick={() => add(status)} disabled={!!readError || busy}><Plus />Add task</Button></div>}</div>
+              <div className="space-y-3">{cards.map(taskCard)}{cards.length === 0 && <div className="planner-empty-lane rounded-xl border border-dashed border-border/80 px-4 py-8 text-center"><StatusIcon aria-hidden="true" className="mx-auto mb-3 size-6 text-primary/40" /><p className="text-xs text-muted-foreground">{query ? "No matching tasks." : "No tasks yet"}</p><Button variant="ghost" size="sm" className="mt-2 text-xs text-muted-foreground" onClick={() => add(status)} disabled={!!readError || busy}><Plus />Add task</Button></div>}</div>
             </section>;
           })}
         </div>
       ) : (
-        <TaskCalendar schedules={(data?.schedules ?? []).filter((schedule) => !roomFilter || schedule.roomId === roomFilter)} tasks={filtered} disabled={!!readError || busy} onAdd={(date) => add("To do", date)} onEdit={(task) => setDraft({ ...task })} />
+        <TaskCalendar compact={plannerWidth !== null && plannerWidth < 702} schedules={(data?.schedules ?? []).filter((schedule) => !roomFilter || schedule.roomId === roomFilter)} tasks={filtered} disabled={!!readError || busy} onAdd={(date) => add("To do", date)} onEdit={(task) => setDraft({ ...task })} />
       )}
-      <p className="text-xs text-muted-foreground">Shared with room members · Scheduled instructions and results are private to you</p>
+      <p className="planner-note text-xs text-muted-foreground">Shared with room members · Scheduled instructions and results are private to you</p>
       <Dialog open={draft !== null} onOpenChange={(open) => { if (!open) setDraft(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>{tasks.some((task) => task.id === draft?.id) ? "Edit task" : "Add task"}</DialogTitle><DialogDescription>Track work on the board and add a due date to show it on your calendar.</DialogDescription></DialogHeader>
           {draft && <form onSubmit={save} className="space-y-4">

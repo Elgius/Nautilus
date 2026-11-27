@@ -101,13 +101,16 @@ try {
   assert.equal(instruction.value, '', 'An edited or retried request can be accepted after a rejection');
   const { AgentHub } = await import('../components/agents/agent-hub');
   const noop = () => {};
+  let editingAgentId: string | undefined;
   const renderHub = async (key: string) => act(async () => root.render(createElement(SWRConfig, { key, value: { provider: () => new Map() } }, createElement(AgentHub, {
-    organizationId: 'org', userId: 'user', agents: [{ id: 'agent', name: 'Scout', initials: 'Sc', role: 'Research', color: 'violet', avatarIcon: 'circle', status: 'Available', rules: [] }], rooms: [], onCreate: noop, onEdit: noop, onCreateRoom: noop, onOpenRoom: noop,
+    organizationId: 'org', userId: 'user', agents: [{ id: 'agent', name: 'Scout', initials: 'Sc', role: 'Research', color: 'violet', avatarIcon: 'circle', status: 'Available', rules: [] }], rooms: [], onCreate: noop, onEdit: (id) => { editingAgentId = id; }, onCreateRoom: noop, onOpenRoom: noop,
   }))));
   await renderHub('initial');
   await settle();
   const savedChats = host.querySelector('[aria-label="Agent hub"]');
   assert.ok(savedChats, 'The saved conversation workspace remains available');
+  await act(async () => savedChats.querySelector<HTMLButtonElement>('button[aria-label="Customize Scout"]')!.click());
+  assert.equal(editingAgentId, 'agent', 'The agent chip opens settings for the current agent');
   const savedAvatarState = () => savedChats.querySelector('.hub-identity [data-avatar-state]')?.getAttribute('data-avatar-state');
   assert.equal(savedAvatarState(), 'idle');
   await click('What can you help me with?');
@@ -150,7 +153,9 @@ try {
   await renderHub('reopened');
   await settle();
   assert.match(host.textContent!, /Private answer/);
-  assert.equal(host.querySelector('.hub-run-status')?.textContent, 'Completed');
+  assert.equal(host.querySelector('.hub-identity > strong')?.textContent, 'Scout');
+  assert.equal(host.querySelector('.hub-identity')?.children.length, 2, 'The chip contains only the portrait and name');
+  assert.equal(host.querySelector('.hub-header [role="status"].sr-only')?.textContent, 'Completed');
   assert.equal(host.querySelector('.hub-identity [data-avatar-state]')?.getAttribute('data-avatar-state'), 'idle');
   console.log('Agent Hub UI checks passed: discovery, exact retry, configured options, tools, citations, history, terminal-error recovery, and switching between saved chats and room tools.');
 } finally {

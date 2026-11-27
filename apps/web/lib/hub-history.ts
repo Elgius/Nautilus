@@ -5,7 +5,16 @@ export type HubTurn = {
   createdAt: number;
   prompt: string;
   reply: string;
+  unread?: boolean;
 };
+
+export function hubHistoryPath(organizationId: string) {
+  return `/api/organizations/${encodeURIComponent(organizationId)}/agent-hub-history`;
+}
+
+export function hubUnreadKey(organizationId: string, userId: string) {
+  return [`${hubHistoryPath(organizationId)}/unread`, userId] as const;
+}
 
 export function historyPrefix(userId: string, organizationId: string) {
   return `nautilus:agent-chat:v1:${encodeURIComponent(userId)}:${encodeURIComponent(organizationId)}:`;
@@ -37,6 +46,12 @@ export async function hubFetch(url: string, userId: string, init: RequestInit = 
   const response = await fetch(url, { ...init, headers, credentials: "include", cache: "no-store" });
   if ([401, 403, 404].includes(response.status)) throw new HubSessionChanged();
   return response;
+}
+
+export async function fetchHubUnread([url, userId]: ReturnType<typeof hubUnreadKey>): Promise<{ count: number }> {
+  const response = await hubFetch(url, userId);
+  if (!response.ok) throw new Error("Couldn’t load unread agent messages.");
+  return response.json();
 }
 
 export async function importHubHistory(url: string, userId: string, organizationId: string, signal: AbortSignal) {

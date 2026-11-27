@@ -83,10 +83,10 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
       if (!result.text.trim()) throw new HTTPException(502, { message: 'The agent returned an empty reply.' })
       const createdAt = new Date()
       const saved = await c.get('db').hubTurn.updateMany({
-        where: { ...owner, id: history.data.id, claimToken }, data: { reply: result.text, claimToken: null, createdAt },
+        where: { ...owner, id: history.data.id, claimToken }, data: { reply: result.text, claimToken: null, createdAt, unread: true },
       })
       if (!saved.count) throw new HTTPException(409, { message: 'The request expired. Retry the message.' })
-      const turn = { ...history.data, createdAt: createdAt.getTime(), agentId: profile.id, prompt, reply: result.text }
+      const turn = { ...history.data, createdAt: createdAt.getTime(), agentId: profile.id, prompt, reply: result.text, unread: true }
       return c.json({ ...result, agentId: profile.id, turn })
     }
     return c.json({ agentId: profile.id, ...result })

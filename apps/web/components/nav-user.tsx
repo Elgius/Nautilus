@@ -46,16 +46,16 @@ export function NavUser({
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<SidebarMenuButton size="lg" tooltip={session.user.name} />}
+            render={<SidebarMenuButton className="workspace-sidebar-account" size="lg" tooltip={session.user.name} aria-label={`${session.user.name} account menu`} />}
           >
             <Avatar>
               <AvatarFallback>{initials(session.user.name)}</AvatarFallback>
             </Avatar>
-            <div className="grid flex-1 text-left text-sm leading-tight">
+            <div className="workspace-sidebar-account-details">
               <span className="truncate font-medium">{session.user.name}</span>
-              <span className="truncate text-xs">{session.user.email}</span>
+              <span className="truncate">{session.user.email}</span>
             </div>
-            <ChevronsUpDown className="ml-auto size-4" />
+            <ChevronsUpDown className="workspace-sidebar-disclosure" aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="end">
             <DropdownMenuGroup>

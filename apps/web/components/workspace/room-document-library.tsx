@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeading } from "./page-heading";
 import { useEffect, useState } from "react";
 import useSWRInfinite from "swr/infinite";
 import { FileText, Table2 } from "lucide-react";
@@ -31,8 +32,8 @@ export function RoomDocumentLibrary({ organizationId, onOpen }: { organizationId
   );
   const files = data?.flatMap((page) => page.documents) ?? [];
   const hasMore = !!data?.at(-1)?.nextCursor;
-  return <section className="documents-library" aria-label="Room document library">
-    <div className="page-heading"><div><h1>Your room documents</h1><p>Documents and spreadsheets from your organisation’s rooms.</p></div></div>
+  return <section className="room-document-library" aria-label="Room document library">
+    <PageHeading title="Your room documents" description="Documents and spreadsheets from your organisation’s rooms." />
     <Input aria-label="Search documents" placeholder="Search documents…" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} className="mb-5 max-w-md" />
     {error && <div role="alert" className="mb-4 rounded-lg border p-4"><p>{error.message}</p><Button variant="outline" className="mt-2" onClick={() => void mutate()}>Retry documents</Button></div>}
     {!data && !error && <ViewLoading />}

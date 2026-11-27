@@ -18,8 +18,8 @@ const importedTurn = hubIds.extend({
   agentId: z.string().min(1).max(200), createdAt: z.number().int().min(0).max(8.64e15),
   prompt: z.string().min(1).max(32000), reply: z.string().min(1),
 })
-const fields = { id: true, conversationId: true, prompt: true, reply: true, createdAt: true, conversation: { select: { agentId: true } } } as const
-function present({ createdAt, conversation, ...turn }: { createdAt: Date; conversation: { agentId: string }; id: string; conversationId: string; prompt: string; reply: string }) {
+const fields = { id: true, conversationId: true, prompt: true, reply: true, unread: true, createdAt: true, conversation: { select: { agentId: true } } } as const
+function present({ createdAt, conversation, ...turn }: { createdAt: Date; conversation: { agentId: string }; id: string; conversationId: string; prompt: string; reply: string; unread: boolean }) {
   return { ...turn, agentId: conversation.agentId, createdAt: createdAt.getTime() }
 }
 type InputTurn = { id: string; conversationId: string; agentId: string; prompt: string; reply: string; createdAt?: number }
@@ -47,7 +47,7 @@ export async function reserveTurn(db: Database, owner: Owner, turn: InputTurn, c
       }
       throw new HTTPException(409, { message: 'This message is already being answered. Retry shortly.' })
     }
-    return present({ id, conversationId, prompt, reply: saved.reply, createdAt: saved.createdAt, conversation: saved.conversation })
+    return present({ id, conversationId, prompt, reply: saved.reply, unread: saved.unread, createdAt: saved.createdAt, conversation: saved.conversation })
   })
 }
 
@@ -76,6 +76,23 @@ hubHistory.get('/', async (c) => {
   const summaries = rows.slice(0, 50).map((row) => ({ ...row, updatedAt: row.updatedAt.getTime() }))
   const tail = summaries.at(-1)
   return c.json({ summaries, next: rows.length > 50 && tail ? `${tail.updatedAt},${tail.id}` : null })
+})
+hubHistory.get('/unread', async (c) => {
+  const owner = hubOwner(c)
+  const count = await c.get('db').hubTurn.count({ where: { ...owner, unread: true, claimToken: null } })
+  return c.json({ count })
+})
+const readRequest = z.object({ turnIds: z.array(z.uuid()).min(1).max(500) })
+hubHistory.post('/:conversationId/read', bodyLimit({ maxSize: 24 * 1024 }), async (c) => {
+  const owner = hubOwner(c)
+  const conversationId = z.uuid().safeParse(c.req.param('conversationId'))
+  const input = readRequest.safeParse(await c.req.json().catch(() => null))
+  if (!conversationId.success || !input.success) throw new HTTPException(400, { message: 'Invalid read receipt.' })
+  await c.get('db').hubTurn.updateMany({
+    where: { ...owner, conversationId: conversationId.data, id: { in: input.data.turnIds }, unread: true, claimToken: null },
+    data: { unread: false },
+  })
+  return c.body(null, 204)
 })
 hubHistory.get('/:conversationId', async (c) => {
   const owner = hubOwner(c)

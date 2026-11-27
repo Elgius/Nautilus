@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -20,31 +20,37 @@ export function NavMain({
     onClick: () => void;
     href: string;
     onPrefetch?: () => void;
-    badge?: number;
+    unreadCount?: number;
   }[];
 }) {
+  const navId = useId();
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-      <SidebarMenu>
-        {items.map((item) => (
-          <SidebarMenuItem key={item.title}>
-            <SidebarMenuButton
-              render={<Link href={item.href} prefetch onMouseEnter={item.onPrefetch} onFocus={item.onPrefetch} />}
-              tooltip={item.title}
-              isActive={item.isActive}
-              aria-current={item.isActive ? "page" : undefined}
-              onClick={item.onClick}
-            >
-              {item.icon}
-              <span>{item.title}</span>
-            </SidebarMenuButton>
-            {item.badge !== undefined && (
-              <SidebarMenuBadge>{item.badge}</SidebarMenuBadge>
-            )}
-          </SidebarMenuItem>
-        ))}
-      </SidebarMenu>
-    </SidebarGroup>
+    <nav className="workspace-sidebar-nav" aria-label="Workspace navigation">
+      <SidebarGroup>
+        <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+        <SidebarMenu>
+          {items.map((item, index) => (
+            <SidebarMenuItem key={item.title}>
+              <SidebarMenuButton
+                render={<Link href={item.href} prefetch onMouseEnter={item.onPrefetch} onFocus={item.onPrefetch} />}
+                tooltip={item.title}
+                isActive={item.isActive}
+                aria-current={item.isActive ? "page" : undefined}
+                aria-describedby={item.unreadCount ? `${navId}-${index}` : undefined}
+                onClick={item.onClick}
+              >
+                {item.icon}
+                <span>{item.title}</span>
+              </SidebarMenuButton>
+              {!!item.unreadCount && (
+                <SidebarMenuBadge id={`${navId}-${index}`}>
+                  {item.unreadCount}<span className="sr-only"> unread {item.unreadCount === 1 ? "message" : "messages"}</span>
+                </SidebarMenuBadge>
+              )}
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+    </nav>
   );
 }

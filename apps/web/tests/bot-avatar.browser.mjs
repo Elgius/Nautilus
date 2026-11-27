@@ -13,7 +13,8 @@ buildSync({
   stdin: { contents: `
     import React from 'react';
     import { createRoot } from 'react-dom/client';
-    import { AgentShape } from './components/agents/agent-portrait';
+    import { AgentPortrait, AgentShape } from './components/agents/agent-portrait';
+    import { avatarShapes } from './lib/agent-data';
     import { getExample } from 'open-bot-avatar';
     const root = createRoot(document.getElementById('root'));
     window.showAvatar = (options = {}) => root.render(
@@ -21,21 +22,34 @@ buildSync({
         design={{ definition: getExample(options.id || 'mug'), color: options.color || '#ff6a1a' }}
         animated={options.animated !== false} mood={options.mood || 'idle'} state={options.state} /></div></React.StrictMode>
     );
+    window.showPresets = () => root.render(
+      <React.StrictMode>{avatarShapes.map(shape => (
+        <AgentPortrait key={shape} agent={{ name: shape, avatarIcon: shape, color: 'violet' }} />
+      ))}</React.StrictMode>
+    );
     window.removeAvatar = () => root.unmount();
     window.showAvatar();
   `, resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'jsx' },
   define: { 'process.env.NODE_ENV': '"development"', 'process.env': '{}' },
   bundle: true, outfile: join(output, 'bundle.js'), format: 'iife', platform: 'browser', target: 'es2022', logLevel: 'silent',
 });
-const css = readFileSync(new URL('../app/agent-naming.css', import.meta.url), 'utf8');
+const css = ['workspace.css', 'agent-naming.css'].map(file => readFileSync(new URL(`../app/${file}`, import.meta.url), 'utf8')).join('\n');
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
   if (new URL(request.url).pathname === '/bundle.js') return new Response(readFileSync(join(output, 'bundle.js')), { headers: { 'Content-Type': 'application/javascript' } });
   return new Response(`<!doctype html><html><head><style>${css}</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>`, { headers: { 'Content-Type': 'text/html' } });
 } });
 let browser;
 try {
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  await page.addInitScript(() => {
+    window.furDraws = 0;
+    const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
+    WebGL2RenderingContext.prototype.drawArraysInstanced = function (...args) {
+      window.furDraws++;
+      return draw.apply(this, args);
+    };
+  });
   const errors = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
   page.on('console', message => { if (message.type() === 'error') { errors.push(message.text()); console.error(message.text()); } });
@@ -46,14 +60,14 @@ try {
   assert.equal(size.height, 118);
   await page.waitForFunction(() => {
     const canvas = document.querySelector('canvas');
-    return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((v, i) => i % 4 === 3 && v > 0);
+    return window.furDraws > 0 && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((v, i) => i % 4 === 3 && v > 0);
   });
   // Keep a live canvas mounted: the system preference must stop idle motion by itself.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(1000);
   const resting = await page.locator('canvas').evaluate(canvas => canvas.toDataURL());
   await page.waitForTimeout(250);
-  assert.equal(await page.locator('canvas').evaluate(canvas => canvas.toDataURL()), resting, 'reduced motion stops idle animation on the live canvas');
+  assert.ok(await page.locator('canvas').evaluate((canvas, previous) => canvas.toDataURL() === previous, resting), 'reduced motion stops idle animation on the live canvas');
 
   // With idle motion disabled, the dark eyes must move toward the pointer.
   // Measure in page coordinates because the canvas bitmap can change its bounds.
@@ -90,10 +104,15 @@ try {
   await page.evaluate(() => { window.originalCanvas = document.querySelector('canvas'); window.showAvatar({ color: '#00cd82', mood: 'happy' }); });
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.bot-avatar')).color === 'rgb(0, 205, 130)');
   assert.equal(await page.evaluate(() => window.originalCanvas === document.querySelector('canvas')), true, 'recoloring and mood changes preserve the renderer');
-  await page.evaluate(() => window.showAvatar({ animated: false }));
-  await page.waitForSelector('.bot-avatar > svg');
-  assert.equal(await page.locator('canvas').count(), 0, 'small/static avatars render as SVG');
-  assert.ok(await page.locator('.bot-avatar svg use').count() > 1, 'static output includes volume slices');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForTimeout(1000);
+  const beforeStill = await page.evaluate(() => window.furDraws);
+  await page.evaluate(() => window.showAvatar({ animated: false, color: '#ff6a1a' }));
+  await page.waitForFunction(previous => getComputedStyle(document.querySelector('.bot-avatar')).color === 'rgb(255, 106, 26)' && window.furDraws > previous, beforeStill);
+  const still = await page.locator('.bot-avatar canvas').evaluate(() => window.furDraws);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => window.furDraws), still, 'fluffy stills paint to canvas without animating');
   await page.evaluate(() => window.showAvatar({ id: 'controller' }));
   await page.waitForSelector('canvas');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -106,10 +125,20 @@ try {
   const blocked = await page.locator('canvas').evaluate(canvas => canvas.toDataURL());
   await page.waitForTimeout(250);
   assert.equal(await page.locator('canvas').evaluate(canvas => canvas.toDataURL()), blocked, 'Reduced motion keeps the blocked mark still');
+  const beforePresets = await page.evaluate(() => window.furDraws);
+  await page.evaluate(() => window.showPresets());
+  await page.waitForFunction(previous => {
+    const canvases = [...document.querySelectorAll('.agent-portrait .bot-avatar canvas')];
+    return canvases.length === 8 && window.furDraws >= previous + canvases.length && canvases.every(canvas => {
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      return pixels.some((alpha, i) => i % 4 === 3 && alpha > 200 && pixels[i - 1] > pixels[i - 3] && pixels[i - 3] > pixels[i - 2]);
+    });
+  }, beforePresets);
+  assert.equal((await page.locator('[title="cloud"] .bot-avatar').boundingBox()).width, 33, 'cloud renders in a conversation-size portrait');
   await page.evaluate(() => window.removeAvatar());
   assert.equal(await page.locator('.bot-avatar').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('Avatar browser checks passed: canvas paint, square sizing, pointer motion, recoloring, moods, static SVG, reduced motion, and cleanup.');
+  console.log('Avatar browser checks passed: canvas paint, square sizing, pointer motion, recoloring, moods, fluffy stills, reduced motion, and cleanup.');
 } finally {
   await browser?.close();
   server.stop(true);

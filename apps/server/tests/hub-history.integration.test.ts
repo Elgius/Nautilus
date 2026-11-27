@@ -34,6 +34,12 @@ test.skipIf(!process.env.TEST_HUB_HISTORY_DATABASE_URL)('hub turns survive reope
     for (let i = 0; i < 2; i++) expect((await client(users[0], orgs[0]).request('/history', write)).status).toBe(200)
     const read = { headers: { 'X-Hub-User': users[0] } }
     const transcriptPath = '/history/' + turn.conversationId
+    const unreadPath = '/history/unread'
+    async function unreadCount(user = users[0], org = orgs[0]) {
+      const response = await client(user, org).request(unreadPath, { headers: { 'X-Hub-User': user } })
+      expect(response.status).toBe(200)
+      return (await response.json() as { count: number }).count
+    }
     const reopened = await client(users[0], orgs[0]).request(transcriptPath, read)
     expect(await reopened.json()).toMatchObject({ turns: [{ id: turn.id, prompt: turn.prompt, reply: turn.reply }] })
     // Exercise the normal send path with a provider fixture and real database writes.
@@ -66,6 +72,7 @@ test.skipIf(!process.env.TEST_HUB_HISTORY_DATABASE_URL)('hub turns survive reope
         expect((await send()).status).toBe(409)
         const pending = await client(users[0], orgs[0]).request(transcriptPath, read)
         expect((await pending.json() as { turns: unknown[] }).turns).toHaveLength(1)
+        expect(await unreadCount()).toBe(0)
       } finally { release.resolve() }
       for (const response of [await first, await send()]) {
         expect(response.status).toBe(200)
@@ -76,13 +83,27 @@ test.skipIf(!process.env.TEST_HUB_HISTORY_DATABASE_URL)('hub turns survive reope
     const freshClient = await client(users[0], orgs[0]).request(transcriptPath, read)
     const saved = await freshClient.json() as { turns: { id: string }[] }
     expect(saved.turns).toHaveLength(2)
-    expect(saved.turns.find((entry) => entry.id === history.id)).toMatchObject({ conversationId: turn.conversationId, reply: 'Saved answer' })
+    expect(saved.turns.find((entry) => entry.id === history.id)).toMatchObject({ conversationId: turn.conversationId, reply: 'Saved answer', unread: true })
+    expect(await unreadCount()).toBe(1)
+    const unseenId = crypto.randomUUID()
+    await db.hubTurn.create({ data: { organizationId: orgs[0], userId: users[0], id: unseenId, conversationId: turn.conversationId,
+      prompt: 'Another question', reply: 'Unseen answer', unread: true } })
+    const acknowledge = (turnIds: string[]) => ({ method: 'POST', headers: write.headers, body: JSON.stringify({ turnIds }) })
+    expect(await unreadCount()).toBe(2)
+    for (let i = 0; i < 2; i++) {
+      expect((await client(users[0], orgs[0]).request(`${transcriptPath}/read`, acknowledge([history.id]))).status).toBe(204)
+      expect(await unreadCount()).toBe(1)
+    }
     for (const [user, org] of [[users[1], orgs[0]], [users[0], orgs[1]]]) {
       const result = await client(user, org).request(transcriptPath, { headers: { 'X-Hub-User': user } })
       expect(await result.json()).toEqual({ turns: [] })
+      expect(await unreadCount(user, org)).toBe(0)
     }
     const staleTab = client(users[1], orgs[0])
-    for (const path of ['/history', transcriptPath]) expect((await staleTab.request(path, read)).status).toBe(403)
+    for (const path of ['/history', transcriptPath, unreadPath]) expect((await staleTab.request(path, read)).status).toBe(403)
+    expect((await staleTab.request(`${transcriptPath}/read`, acknowledge([unseenId]))).status).toBe(403)
+    expect((await client(users[0], orgs[0]).request(`${transcriptPath}/read`, acknowledge([unseenId]))).status).toBe(204)
+    expect(await unreadCount()).toBe(0)
     expect((await staleTab.request('/history', write)).status).toBe(403)
     expect((await staleTab.request(`/agents/${agentId}/chat`, chat)).status).toBe(403)
 

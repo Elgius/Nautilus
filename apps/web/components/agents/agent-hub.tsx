@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSWRConfig } from "swr";
 import { ArrowUp, ArrowUpRight, Bot, Ghost, Hash, MessageCircle, Plus, Search, Settings2, X } from "lucide-react";
 import { Message as ChatMessage } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { hubFetch, HubSessionChanged, importHubHistory, type HubPage, type HubSummary, type HubTurn } from "@/lib/hub-history";
+import { hubFetch, hubHistoryPath, HubSessionChanged, hubUnreadKey, importHubHistory, type HubPage, type HubSummary, type HubTurn } from "@/lib/hub-history";
 import { AgentPortrait } from "./agent-portrait";
 import { useRunAvatarState } from "./use-run-avatar-state";
 import { Button } from "@/components/ui/button";
@@ -41,17 +42,19 @@ export function AgentHub(props: HubProps) {
   const [changed, setChanged] = useState(false);
   const onSessionChanged = useCallback(() => setChanged(true), []);
   if (changed) return <section role="alert">Your session changed. <Button onClick={() => window.location.reload()}>Reload workspace</Button></section>;
-  return <>
-    <div role="group" aria-label="Agent hub workspace" className="flex gap-2 mb-3">
+  return <div className="agent-hub-frame">
+    <div role="group" aria-label="Agent hub workspace" className="agent-hub-tabs">
       <Button variant={roomTools ? "ghost" : "secondary"} aria-pressed={!roomTools} onClick={() => setRoomTools(false)}>Private conversations</Button>
       <Button variant={roomTools ? "secondary" : "ghost"} aria-pressed={roomTools} onClick={() => { setRoomToolsMounted(true); setRoomTools(true); }}>Room tools</Button>
     </div>
-    <div hidden={roomTools}><HubWorkspace {...props} onSessionChanged={onSessionChanged} /></div>
-    {roomToolsMounted && <div hidden={!roomTools}><AgentHubChat organizationId={props.organizationId} userId={props.userId} /></div>}
-  </>;
+    <div className="agent-hub-pane" hidden={roomTools}><HubWorkspace {...props} isVisible={!roomTools} onSessionChanged={onSessionChanged} /></div>
+    {roomToolsMounted && <div className="agent-hub-pane agent-hub-room-tools" hidden={!roomTools}><AgentHubChat organizationId={props.organizationId} userId={props.userId} /></div>}
+  </div>;
 }
 
-function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit, onCreateRoom, onOpenRoom, onSessionChanged }: HubProps & { onSessionChanged: () => void }) {
+function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit, onCreateRoom, onOpenRoom, isVisible, onSessionChanged }: HubProps & { isVisible: boolean; onSessionChanged: () => void }) {
+  const { mutate } = useSWRConfig();
+  const refreshUnread = useCallback(() => { void mutate(hubUnreadKey(organizationId, userId)); }, [mutate, organizationId, userId]);
   const [selected, setSelected] = useState("");
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
@@ -68,7 +71,7 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
   const [choices, setChoices] = useState<Record<string, string | null>>({});
   const [transcript, setTranscript] = useState<{ id: string; lastId: string; turns: HubTurn[] } | null>(null);
   const agent = agents.find((item) => item.id === selected) ?? agents[0];
-  const url = `/api/organizations/${encodeURIComponent(organizationId)}/agent-hub-history`;
+  const url = hubHistoryPath(organizationId);
   // Pin the initial selection once, including an empty conversation for a new agent.
   if (historyReady && agent && choices[agent.id] === undefined) {
     setChoices({ ...choices, [agent.id]: summaries.find((item) => item.agentId === agent.id)?.id ?? null });
@@ -134,6 +137,48 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
     void loadTranscript(conversationId, lastId);
     return () => controller.abort();
   }, [conversationId, lastId, transcriptReady, url, userId, onSessionChanged, reload]);
+
+  useEffect(() => {
+    if (!isVisible || !transcriptReady || !transcript || transcript.id !== conversationId) return;
+    const turnIds = transcript.turns.filter((turn) => turn.unread).map((turn) => turn.id);
+    if (!turnIds.length) return;
+    let saving = false;
+    async function markRead() {
+      if (saving || document.hidden) return;
+      saving = true;
+      const acknowledged = new Set<string>();
+      try {
+        for (let index = 0; index < turnIds.length; index += 500) {
+          const batch = turnIds.slice(index, index + 500);
+          const response = await hubFetch(`${url}/${conversationId}/read`, userId, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnIds: batch }),
+          });
+          if (!response.ok) break;
+          for (const id of batch) acknowledged.add(id);
+        }
+      } catch (error) {
+        if (error instanceof HubSessionChanged) onSessionChanged();
+      } finally {
+        if (acknowledged.size) {
+          setTranscript((current) => current?.id === conversationId ? {
+            ...current, turns: current.turns.map((turn) => acknowledged.has(turn.id) ? { ...turn, unread: false } : turn),
+          } : current);
+          refreshUnread();
+        }
+        saving = false;
+      }
+    }
+    void markRead();
+    document.addEventListener("visibilitychange", markRead);
+    window.addEventListener("focus", markRead);
+    window.addEventListener("online", markRead);
+    return () => {
+      document.removeEventListener("visibilitychange", markRead);
+      window.removeEventListener("focus", markRead);
+      window.removeEventListener("online", markRead);
+    };
+  }, [isVisible, transcriptReady, conversationId, transcript, url, userId, onSessionChanged, refreshUnread]);
+
   const visible = agents.filter((item) => (item.name + " " + item.role).toLowerCase().includes(query.toLowerCase().trim()));
   const assigned = rooms.filter((room) => room.agentIds.includes(agent?.id));
 
@@ -177,6 +222,7 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
       setSummaries((previous) => [{ id, agentId: agent.id, title: summary?.title ?? content.slice(0, 160),
         preview: turn.reply.slice(0, 160), updatedAt: turn.createdAt, lastId: turn.id }, ...previous.filter((item) => item.id !== id)]);
       update(id, { pending: "", retry: undefined, completed: true });
+      refreshUnread();
     } catch (error) {
       if (error instanceof HubSessionChanged) { onSessionChanged(); return; }
       if (!controller.signal.aborted) update(id, { retry: { prompt: content, id: turnId }, draft: text, pending: "", error: error instanceof Error ? error.message : "Couldn’t send message." });
@@ -221,9 +267,12 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
       </section>
     </aside>
     {agent ? <div className="hub-chat">
-      <header className="hub-header"><span className="hub-identity"><AgentPortrait agent={agent} state={avatarState} small /><strong>{agent.name}</strong>
-        <span className="hub-run-status" role="status">{statusLabel}</span></span>
-        <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label="Agent settings and rooms" />}><Settings2 /></DropdownMenuTrigger>
+      <header className="hub-header">
+        <button type="button" className="hub-identity" aria-label={`Customize ${agent.name}`} aria-haspopup="dialog" onClick={() => onEdit(agent.id)}>
+          <AgentPortrait agent={agent} state={avatarState} small /><strong>{agent.name}</strong>
+        </button>
+        <span className="sr-only" role="status">{statusLabel}</span>
+        <DropdownMenu><DropdownMenuTrigger render={<Button className="hub-menu-trigger" variant="outline" size="icon-sm" aria-label="Agent settings and rooms" />}><Settings2 /></DropdownMenuTrigger>
           <DropdownMenuContent align="end"><DropdownMenuItem onClick={() => onEdit(agent.id)}><Settings2 />Customize agent</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>

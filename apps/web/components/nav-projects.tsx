@@ -29,7 +29,7 @@ export function NavProjects({
   onRetry?: () => void;
 }) {
   return (
-    <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+    <SidebarGroup className="workspace-sidebar-starred group-data-[collapsible=icon]:hidden">
       <SidebarGroupLabel>Starred rooms</SidebarGroupLabel>
       <SidebarGroupAction title="Create room" onClick={onCreate}>
         <Plus />

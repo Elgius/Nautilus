@@ -10,7 +10,8 @@ function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-export function TaskCalendar({ tasks, schedules, disabled, onAdd, onEdit }: {
+export function TaskCalendar({ compact, tasks, schedules, disabled, onAdd, onEdit }: {
+  compact: boolean;
   tasks: Task[];
   schedules: TaskSchedule[];
   disabled: boolean;
@@ -18,7 +19,8 @@ export function TaskCalendar({ tasks, schedules, disabled, onAdd, onEdit }: {
   onEdit: (task: Task) => void;
 }) {
   const [month, setMonth] = useState(() => new Date());
-  const [view, setView] = useState<"calendar" | "table">("calendar");
+  const [chosenView, setView] = useState<"calendar" | "table" | null>(null);
+  const view = chosenView ?? (compact ? "table" : "calendar");
   const today = dateKey(new Date());
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const dayCount = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
@@ -71,9 +73,25 @@ export function TaskCalendar({ tasks, schedules, disabled, onAdd, onEdit }: {
         <p className="mt-3 text-xs text-muted-foreground">Dashed entries show your scheduled agent runs. Solid entries show due dates.
           {tasks.some((task) => !task.date) && " Undated tasks appear in Table and on the Kanban board."}</p>
       </> : <div className="mt-4 overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[540px] text-left text-sm" aria-label="Tasks table">
+        <table className="planner-agenda w-full text-left text-sm" aria-label="Tasks table">
           <thead className="border-b bg-muted/40 text-xs text-muted-foreground"><tr><th scope="col" className="p-3 font-medium">Task</th><th scope="col" className="p-3 font-medium">Status</th><th scope="col" className="p-3 font-medium">Due date</th></tr></thead>
-          <tbody>{ordered.map((task) => <tr key={task.id} className="border-b last:border-0"><td className="p-3"><button type="button" onClick={() => onEdit(task)} className="text-left font-medium break-words hover:text-primary focus-visible:outline-ring">{task.title}</button></td><td className="whitespace-nowrap p-3 text-muted-foreground">{task.status}</td><td className="whitespace-nowrap p-3 text-muted-foreground">{task.date ? <time dateTime={task.date}>{new Date(`${task.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</time> : "No due date"}</td></tr>)}{ordered.length === 0 && <tr><td colSpan={3} className="p-8 text-center text-muted-foreground">No matching tasks. Add a task or adjust your filters.</td></tr>}</tbody>
+          <tbody>
+            {ordered.map((task) => (
+              <tr key={task.id} className="border-b last:border-0">
+                <td className="p-3">
+                  <button type="button" onClick={() => onEdit(task)} className="text-left font-medium hover:text-primary focus-visible:outline-ring">{task.title}</button>
+                  {schedules.filter((schedule) => schedule.event.taskId === task.id && schedule.state !== "cancelled").map((schedule) => (
+                    <p className="mt-1 text-xs text-muted-foreground" key={schedule.id}>
+                      Scheduled run <time dateTime={schedule.scheduledAt}>{new Date(schedule.scheduledAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
+                    </p>
+                  ))}
+                </td>
+                <td className="p-3 text-muted-foreground">{task.status}</td>
+                <td className="p-3 text-muted-foreground">{task.date ? <time dateTime={task.date}>{new Date(`${task.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</time> : "No due date"}</td>
+              </tr>
+            ))}
+            {ordered.length === 0 && <tr><td colSpan={3} className="p-8 text-center text-muted-foreground">No matching tasks. Add a task or adjust your filters.</td></tr>}
+          </tbody>
         </table>
       </div>}
     </section>

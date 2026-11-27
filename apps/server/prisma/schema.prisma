@@ -752,11 +752,13 @@ model HubTurn {
   claimToken     String? @db.Uuid
   prompt         String
   reply          String
+  unread         Boolean @default(false)
   createdAt      DateTime @default(now())
   conversation   HubConversation @relation(fields: [organizationId, userId, conversationId], references: [organizationId, userId, id], onDelete: Cascade)
 
   @@id([organizationId, userId, id])
   @@index([organizationId, userId, conversationId, createdAt])
+  @@index([organizationId, userId, unread])
   @@map("hubTurn")
 }
 

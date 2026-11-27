@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AgentPortrait, AgentShape, isAvatarShape } from "@/components/agents/agent-portrait";
@@ -26,11 +27,13 @@ const colors: AvatarColor[] = [...avatarColors, "coral"];
 export function AgentProfileDialog({
   agent,
   organizationId,
+  presentation = "dialog",
   onClose,
   onSave,
 }: {
   agent: Agent;
   organizationId?: string;
+  presentation?: "dialog" | "drawer";
   onClose: () => void;
   onSave: (profile: AgentProfile) => Promise<string | null>;
 }) {
@@ -114,14 +117,19 @@ export function AgentProfileDialog({
       setAvatarError("Couldn’t read that image. Try another file.");
     reader.readAsDataURL(file);
   }
+  const Root = presentation === "drawer" ? Sheet : Dialog;
+  const Content = presentation === "drawer" ? SheetContent : DialogContent;
+  const contentClass = presentation === "drawer"
+    ? "agent-profile-drawer data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+    : "agent-profile-dialog sm:max-w-lg";
   return (
-    <Dialog
+    <Root
       open
       onOpenChange={(open) => {
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent className="agent-profile-dialog sm:max-w-lg" showCloseButton={!saving}>
+      <Content className={contentClass} showCloseButton={!saving}>
         <DialogHeader>
           <DialogTitle>Customize {agent.name}</DialogTitle>
           <DialogDescription>
@@ -337,7 +345,7 @@ export function AgentProfileDialog({
             </div>
           </fieldset>
         </form>}
-      </DialogContent>
-    </Dialog>
+      </Content>
+    </Root>
   );
 }

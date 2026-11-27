@@ -196,9 +196,10 @@ try {
   })); });
   assert.equal(container.querySelector('button[aria-label="Personal agent"]')?.textContent, reloaded.name);
   expectCustomAvatar();
-  await act(async () => { root.render(createElement(AgentProfileDialog, { agent: reloaded, organizationId: 'org', onClose() {}, onSave: async (profile) => {
+  await act(async () => { root.render(createElement(AgentProfileDialog, { agent: reloaded, organizationId: 'org', presentation: 'drawer', onClose() {}, onSave: async (profile) => {
     await persistAgent('org', profile, reloaded.id); return null;
   } })); });
+  assert.ok(document.querySelector('[data-slot="sheet-content"][data-side="right"] .agent-profile-form'));
   await type('#agent-profile-role', 'Writing and editing');
   await submit('.agent-profile-form');
   assert.deepEqual(bodies.at(-1)!.avatarDesign, avatarDesign);
