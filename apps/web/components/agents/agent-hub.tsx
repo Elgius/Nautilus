@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
-import { ArrowUp, ArrowUpRight, Bot, Ghost, Hash, MessageCircle, Plus, Search, Settings2, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Bot, CircleAlert, Ghost, Hash, MessageCircle, Plus, RotateCcw, Search, Settings2, X } from "lucide-react";
 import { Message as ChatMessage } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { hubFetch, hubHistoryPath, HubSessionChanged, hubUnreadKey, importHubHistory, type HubPage, type HubSummary, type HubTurn } from "@/lib/hub-history";
@@ -14,22 +14,11 @@ import type { Room } from "@/lib/room-data";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AgentReply } from "@/components/room/private-agent-conversation";
 import "./agent-hub.css";
-import { AgentHubChat } from "@/components/agent-hub/agent-hub-chat";
 
-type Message = { role: "user" | "assistant"; content: string };
-type Thread = { retry?: { prompt: string; id: string }; draft: string; pending: string; error: string; completed?: boolean };
-const empty: Thread = { draft: "", pending: "", error: "" };
-
-function chatContext(messages: Message[]) {
-  let length = 0;
-  let start = messages.length;
-  while (start > 0 && messages.length - start < 50) {
-    length += messages[start - 1].content.length;
-    if (length > 32000) break;
-    start--;
-  }
-  return messages.slice(start);
-}
+type Message = { role: "user" | "assistant"; content: string; citations?: HubTurn["citations"] };
+type Thread = { retry?: { prompt: string; id: string }; draft: string; pending: string; error: { detail: string; retryable: boolean } | null; completed?: boolean };
+const empty: Thread = { draft: "", pending: "", error: null };
+const genericReplyError = "The agent could not complete this response. Please try again.";
 
 type HubProps = {
   userId: string; organizationId: string; agents: Agent[]; rooms: Room[]; onCreate: () => void;
@@ -37,22 +26,15 @@ type HubProps = {
 };
 
 export function AgentHub(props: HubProps) {
-  const [roomTools, setRoomTools] = useState(false);
-  const [roomToolsMounted, setRoomToolsMounted] = useState(false);
   const [changed, setChanged] = useState(false);
   const onSessionChanged = useCallback(() => setChanged(true), []);
   if (changed) return <section role="alert">Your session changed. <Button onClick={() => window.location.reload()}>Reload workspace</Button></section>;
   return <div className="agent-hub-frame">
-    <div role="group" aria-label="Agent hub workspace" className="agent-hub-tabs">
-      <Button variant={roomTools ? "ghost" : "secondary"} aria-pressed={!roomTools} onClick={() => setRoomTools(false)}>Private conversations</Button>
-      <Button variant={roomTools ? "secondary" : "ghost"} aria-pressed={roomTools} onClick={() => { setRoomToolsMounted(true); setRoomTools(true); }}>Room tools</Button>
-    </div>
-    <div className="agent-hub-pane" hidden={roomTools}><HubWorkspace {...props} isVisible={!roomTools} onSessionChanged={onSessionChanged} /></div>
-    {roomToolsMounted && <div className="agent-hub-pane agent-hub-room-tools" hidden={!roomTools}><AgentHubChat organizationId={props.organizationId} userId={props.userId} /></div>}
+    <HubWorkspace {...props} onSessionChanged={onSessionChanged} />
   </div>;
 }
 
-function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit, onCreateRoom, onOpenRoom, isVisible, onSessionChanged }: HubProps & { isVisible: boolean; onSessionChanged: () => void }) {
+function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit, onCreateRoom, onOpenRoom, onSessionChanged }: HubProps & { onSessionChanged: () => void }) {
   const { mutate } = useSWRConfig();
   const refreshUnread = useCallback(() => { void mutate(hubUnreadKey(organizationId, userId)); }, [mutate, organizationId, userId]);
   const [selected, setSelected] = useState("");
@@ -61,6 +43,7 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
   const [threads, setThreads] = useState<Record<string, Thread>>({});
   const requests = useRef(new Map<string, AbortController>());
   const scroll = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [reload, setReload] = useState(0);
   const [summaries, setSummaries] = useState<HubSummary[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -82,10 +65,12 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
   const turns = transcript?.id === conversationId ? transcript?.turns ?? [] : [];
   const transcriptReady = !summary || (transcript?.id === conversationId && transcript?.lastId === lastId);
   const thread = threads[conversationId ?? agent?.id] ?? empty;
+  const composerDisabled = !!thread.pending || !historyReady || !transcriptReady;
+  const canRetry = thread.error?.retryable && thread.retry?.prompt === thread.draft.trim();
   const runState = thread.pending ? 'thinking' : thread.error ? 'blocked' : thread.completed ? 'done' : 'idle';
   const avatarState = useRunAvatarState(runState, conversationId ?? agent?.id);
   const statusLabel = { thinking: 'Thinking…', blocked: 'Blocked', done: 'Completed', idle: turns.length ? 'Completed' : '' }[runState];
-  const messages: Message[] = turns.flatMap((turn) => [{ role: "user", content: turn.prompt }, { role: "assistant", content: turn.reply }]);
+  const messages: Message[] = turns.flatMap((turn) => [{ role: "user", content: turn.prompt }, { role: "assistant", content: turn.reply, citations: turn.citations }]);
   if (thread.pending) messages.push({ role: "user", content: thread.pending });
 
   useEffect(() => {
@@ -139,7 +124,7 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
   }, [conversationId, lastId, transcriptReady, url, userId, onSessionChanged, reload]);
 
   useEffect(() => {
-    if (!isVisible || !transcriptReady || !transcript || transcript.id !== conversationId) return;
+    if (!transcriptReady || !transcript || transcript.id !== conversationId) return;
     const turnIds = transcript.turns.filter((turn) => turn.unread).map((turn) => turn.id);
     if (!turnIds.length) return;
     let saving = false;
@@ -177,7 +162,7 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
       window.removeEventListener("focus", markRead);
       window.removeEventListener("online", markRead);
     };
-  }, [isVisible, transcriptReady, conversationId, transcript, url, userId, onSessionChanged, refreshUnread]);
+  }, [transcriptReady, conversationId, transcript, url, userId, onSessionChanged, refreshUnread]);
 
   const visible = agents.filter((item) => (item.name + " " + item.role).toLowerCase().includes(query.toLowerCase().trim()));
   const assigned = rooms.filter((room) => room.agentIds.includes(agent?.id));
@@ -202,16 +187,17 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
     const controller = new AbortController();
     requests.current.set(id, controller);
     const turnId = thread.retry?.prompt === content ? thread.retry.id : crypto.randomUUID();
-    const context: Message[] = [...messages, { role: "user", content }];
-    update(id, { draft: "", pending: content, error: "", completed: false });
+    update(id, { draft: "", pending: content, error: null, completed: false });
+    let retryable = true;
     try {
       const response = await hubFetch(`/api/organizations/${encodeURIComponent(organizationId)}/agents/${encodeURIComponent(agent.id)}/chat`, userId, {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
-        body: JSON.stringify({ messages: chatContext(context), history: { id: turnId, conversationId: id } }), signal: controller.signal,
+        body: JSON.stringify({ messages: [{ role: "user", content }], history: { id: turnId, conversationId: id } }), signal: controller.signal,
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.turn?.id !== turnId) {
-        throw new Error(result?.error || "The agent couldn’t reply. Try sending again.");
+        retryable = response.ok || response.status >= 500 || [408, 409, 429].includes(response.status);
+        throw new Error(typeof result?.error === "string" ? result.error : genericReplyError);
       }
       const turn: HubTurn = result.turn;
       setTranscript((current) => {
@@ -225,7 +211,11 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
       refreshUnread();
     } catch (error) {
       if (error instanceof HubSessionChanged) { onSessionChanged(); return; }
-      if (!controller.signal.aborted) update(id, { retry: { prompt: content, id: turnId }, draft: text, pending: "", error: error instanceof Error ? error.message : "Couldn’t send message." });
+      if (!controller.signal.aborted) {
+        const detail = error instanceof Error ? error.message : "";
+        update(id, { retry: { prompt: content, id: turnId }, draft: text, pending: "",
+          error: { detail: detail === genericReplyError ? "" : detail, retryable } });
+      }
     } finally { requests.current.delete(id); }
   }
 
@@ -288,16 +278,26 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
           <button disabled={!historyReady} onClick={() => void send("What can you help me with?")}><MessageCircle size={15} />What can you help me with?<ArrowUpRight size={14} /></button></div>}
         {messages.map((message, index) => <ChatMessage key={index} align={message.role === "user" ? "end" : "start"}>
           <Bubble variant={message.role === "user" ? "default" : "muted"}><BubbleContent className="hub-message-content">
-            {message.role === "assistant" ? <AgentReply text={message.content} /> : <span className="whitespace-pre-wrap">{message.content}</span>}
+            {message.role === "assistant" ? <AgentReply text={message.content} citations={message.citations} /> : <span className="whitespace-pre-wrap">{message.content}</span>}
           </BubbleContent></Bubble></ChatMessage>)}
       </div>
-      <div className="hub-compose-wrap">{thread.error && <p role="alert">{thread.error}</p>}
+      <div className="hub-compose-wrap">
+        {thread.error && <div className="hub-reply-error">
+          <div className="hub-reply-error-copy" role="alert">
+            <CircleAlert size={18} aria-hidden="true" />
+            <div><strong>No reply received</strong><p>{thread.error.detail || "Your message is still in the composer."}</p></div>
+          </div>
+          <div className="hub-reply-error-actions">
+            <Button type="button" variant="ghost" size="sm" disabled={composerDisabled} onClick={() => composer.current?.focus()}>Edit message</Button>
+            {canRetry && <Button type="button" variant="outline" size="sm" disabled={composerDisabled} onClick={() => void send(thread.draft)}><RotateCcw />Retry response</Button>}
+          </div>
+        </div>}
         <form className="hub-composer" onSubmit={(event) => { event.preventDefault(); void send(thread.draft); }}>
-          <textarea rows={1} maxLength={32000} disabled={!!thread.pending || !historyReady || !transcriptReady} aria-label={`Message ${agent.name}`} placeholder={`Message ${agent.name}…`} value={thread.draft}
+          <textarea ref={composer} rows={1} maxLength={32000} disabled={composerDisabled} aria-label={`Message ${agent.name}`} placeholder={`Message ${agent.name}…`} value={thread.draft}
             onChange={(event) => update(conversationId ?? agent.id, { draft: event.target.value })} onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
             }} />
-          <Button type="submit" size="icon-sm" disabled={!historyReady || !transcriptReady || !!thread.pending || !thread.draft.trim()} aria-label="Send message"><ArrowUp /></Button>
+          <Button type="submit" size="icon-sm" disabled={composerDisabled || !thread.draft.trim()} aria-label="Send message"><ArrowUp /></Button>
         </form>
       </div>
     </div> : <div className="hub-welcome"><Bot size={42} /><h2>Create your first agent</h2><Button onClick={onCreate}><Plus />Create agent</Button></div>}

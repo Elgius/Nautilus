@@ -1,3 +1,5 @@
+import type { HubCitation } from "../../../shared/room-chat";
+
 export type HubTurn = {
   id: string;
   conversationId: string;
@@ -6,6 +8,7 @@ export type HubTurn = {
   prompt: string;
   reply: string;
   unread?: boolean;
+  citations?: HubCitation[];
 };
 
 export function hubHistoryPath(organizationId: string) {

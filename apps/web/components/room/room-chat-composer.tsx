@@ -54,6 +54,13 @@ export function RoomChatComposer({ members = [], preferenceKey, selection, onCle
   const [attachments, setAttachments] = useState<{ id: string; file: File }[]>([]);
   const listId = useId();
   const attachmentNoteId = useId();
+  const agentPickerId = useId();
+  const recipientNoteId = useId();
+  const needsRecipient = !recipient && !selected;
+  const editorDescription = [
+    attachments.length > 0 && attachmentNoteId,
+    needsRecipient && recipientNoteId,
+  ].filter(Boolean).join(' ');
   const mention = recipient ? null : agentMention(draft);
   const matches = members.filter((agent) => agent.name.toLocaleLowerCase().startsWith(mention?.query.toLocaleLowerCase() ?? ""));
   const pickerOpen = Boolean(mention && !dismissed);
@@ -66,7 +73,11 @@ export function RoomChatComposer({ members = [], preferenceKey, selection, onCle
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (questionOpen || !canSend || attachments.length || submitting.current) return;
-    if (!draft.trim() || mention || (!recipient && !selected)) return;
+    if (!draft.trim() || mention) return;
+    if (needsRecipient) {
+      window.document.getElementById(agentPickerId)?.focus();
+      return;
+    }
     const sentSelection = selection;
     const text = withDocumentSelection(draft, sentSelection, !recipient);
     if (text.length > 20000) { setSubmitError('Message and selected excerpt exceed 20,000 characters. Shorten the message or remove the excerpt.'); return; }
@@ -152,7 +163,7 @@ export function RoomChatComposer({ members = [], preferenceKey, selection, onCle
         attributes={{
           'aria-label': recipient ? `Message to ${recipient.name}` : selected ? `Private instruction to ${selected.name}` : 'Agent message',
           'aria-placeholder': recipient ? `Message ${recipient.name}…` : 'Message your agent, or type @ for a person…',
-          ...(attachments.length ? { 'aria-describedby': attachmentNoteId } : {}),
+          ...(editorDescription ? { 'aria-describedby': editorDescription } : {}),
           role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': String(pickerOpen),
           ...(pickerOpen ? { 'aria-controls': listId } : {}),
           ...(pickerOpen && matches.length ? { 'aria-activedescendant': `${listId}-${activeIndex}` } : {}),
@@ -168,7 +179,7 @@ export function RoomChatComposer({ members = [], preferenceKey, selection, onCle
         </div>}
         <InputGroupButton variant="outline" size="icon-sm" className="rounded-full" aria-label="Attach files" title="Attach files · local preview only" onClick={() => fileInput.current?.click()}><Plus size={17} /></InputGroupButton>
         {selected && !recipient && <RoomAgentAvatar agent={selected} />}
-        <ChoiceMenu label="Personal agent" className="room-reasoning-trigger max-w-36" value={selected?.id ?? ''}
+        <ChoiceMenu id={agentPickerId} label="Personal agent" className="room-reasoning-trigger max-w-36" value={selected?.id ?? ''}
           placeholder={agentsLoading ? 'Loading agents…' : agents.length ? 'Choose agent' : 'No agents'}
           disabled={!!recipient || preparing || !agents.length}
           options={agents.map(agent => ({ value: agent.id, label: agent.name }))}
@@ -177,13 +188,16 @@ export function RoomChatComposer({ members = [], preferenceKey, selection, onCle
             try { if (preferenceKey) window.localStorage.setItem(preferenceKey, id); } catch { /* Session selection remains available. */ }
           }} />
         <ChoiceMenu label="Reasoning effort" title="Reasoning effort" className="room-reasoning-trigger" icon={<Brain size={14} />} value={reasoning} onValueChange={setReasoning} disabled={!!recipient} options={reasoningLevels.map((value) => ({ value, label: value }))} />
-        <InputGroupButton variant="default" size="icon-sm" className="ml-auto rounded-full" type="submit" disabled={preparing || !canSend || attachments.length > 0 || !draft.trim() || Boolean(mention) || (!recipient && (!selected || agentBusy))} aria-label={recipient ? 'Send direct message' : 'Send private instruction'}><ArrowUp size={17} /></InputGroupButton>
+        <InputGroupButton variant="default" size="icon-sm" className="ml-auto rounded-full" type="submit" disabled={preparing || !canSend || attachments.length > 0 || !draft.trim() || Boolean(mention) || (!recipient && (!selected || agentBusy))} aria-label={recipient ? 'Send direct message' : 'Send private instruction'} aria-describedby={needsRecipient ? recipientNoteId : undefined}><ArrowUp size={17} /></InputGroupButton>
       </InputGroupAddon>
     </InputGroup>
     {submitError && <p role="alert" className="room-local-note">{submitError}</p>}
+    {needsRecipient && <p id={recipientNoteId} className="room-local-note">
+      {agentsLoading ? 'Loading personal agents…' : agents.length ? 'Choose an agent to enable Send.' : 'No personal agents are available.'} Type @ to message a room member.
+    </p>}
     <p className="room-local-note">Enter to send or continue a list · Enter on an empty item to end the list · Shift + Enter for a new line · Start lists with - / * / 1. / 1) and a space</p>
     {attachments.length > 0 && <p id={attachmentNoteId} role="status" className="room-local-note">Files stay on this device. Remove attachments to send a text message.</p>}
-    <p className="room-local-note">{recipient ? `Only you and ${recipient.name} can see this message.` : 'Messages go privately to your agent. Type @ to message a room member.'}</p>
+    {!needsRecipient && <p className="room-local-note">{recipient ? `Only you and ${recipient.name} can see this message.` : 'Messages go privately to your agent. Type @ to message a room member.'}</p>}
     </form>
     </div>
   </>;

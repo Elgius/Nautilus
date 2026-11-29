@@ -52,7 +52,7 @@ assert.equal(document.getElementById(roomGroup.getAttribute('aria-labelledby')!)
 assert.match(roomGroup.textContent ?? '', /Start a room/);
 await act(async () => root.render(null));
 const profileFetch = globalThis.fetch;
-const prompts: string[][] = [];
+const chatRequests: { prompts: string[]; conversationId: string }[] = [];
 let signedInUser = 'test-user';
 const saved = new Map<string, Record<string, unknown>>();
 const legacyId = crypto.randomUUID();
@@ -86,7 +86,7 @@ globalThis.fetch = (async (url, init) => {
   }
   assert.match(String(url), /agents\/pencil\/chat$/);
   const { messages, history } = JSON.parse(String(init?.body)) as { messages: { content: string }[]; history: { id: string; conversationId: string } };
-  prompts.push(messages.map((message) => message.content));
+  chatRequests.push({ prompts: messages.map((message) => message.content), conversationId: history.conversationId });
   const prompt = messages.at(-1)!.content;
   const turn = { ...history, userId: signedInUser, agentId: 'pencil', createdAt: Date.now(), prompt, reply: 'Reply to ' + prompt };
   saved.set(turn.id, turn);
@@ -116,7 +116,8 @@ await submit('.hub-composer');
 await button('New chat');
 await type('.hub-composer textarea', 'Separate question');
 await submit('.hub-composer');
-assert.deepEqual(prompts[1], ['Separate question']);
+assert.deepEqual(chatRequests[1].prompts, ['Separate question']);
+assert.notEqual(chatRequests[1].conversationId, chatRequests[0].conversationId);
 await act(async () => root.render(null));
 await act(async () => root.render(hub('test-user')));
 assert.equal(document.querySelectorAll('.hub-recent-item').length, 4);
@@ -127,7 +128,7 @@ await act(async () => firstChat.click());
 assert.match(document.querySelector('.hub-history')!.textContent!, /Reply to First question/);
 await type('.hub-composer textarea', 'Follow up');
 await submit('.hub-composer');
-assert.deepEqual(prompts[2], ['First question', 'Reply to First question', 'Follow up']);
+assert.deepEqual(chatRequests[2], { prompts: ['Follow up'], conversationId: chatRequests[0].conversationId });
 signedInUser = 'another-user';
 await act(async () => { dom.dispatchEvent(new dom.Event('focus')); });
 assert.equal(document.querySelector('.hub-history'), null);

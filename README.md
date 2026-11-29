@@ -136,22 +136,21 @@ organization's rooms; room participants track involvement rather than private-ro
 access. APIs check live organization membership on every request, and composite
 foreign keys prevent cross-tenant room, agent, document, and version references.
 
-Room metadata and chat work without S3. Set these API environment variables to save
-and load document bodies:
+Room metadata and chat work without object storage. Set these API environment
+variables to save and load document bodies in Backblaze B2:
 
 ```dotenv
-S3_BUCKET=your-private-bucket
-S3_REGION=your-bucket-region
-AWS_ACCESS_KEY_ID=your-access-key
-AWS_SECRET_ACCESS_KEY=your-secret-key
-# Optional temporary credentials and S3-compatible endpoint:
-AWS_SESSION_TOKEN=
-S3_ENDPOINT=
+S3_BUCKET=nautilus-bucket
+S3_REGION=us-east-005
+S3_ENDPOINT=https://s3.us-east-005.backblazeb2.com
+AWS_ACCESS_KEY_ID=your-b2-application-key-id
+AWS_SECRET_ACCESS_KEY=your-b2-application-key
 ```
 
 The API signs requests with [aws4fetch](https://github.com/mhart/aws4fetch).
-Grant its credentials object read/write access to the room document prefix. Keep
-credentials on the API and the bucket private. Explicit saves of persisted editor
+Use a bucket-scoped application key with object list, read, and write permissions
+for the `organizations/` prefix. Keep credentials on the API and the bucket
+private. Explicit saves of persisted editor
 documents pass through the API; local file selection never invokes this path.
 Bucket CORS configuration is not required for editing. Downloads use signed
 GET URLs that expire after 15 minutes.

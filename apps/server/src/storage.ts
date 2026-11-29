@@ -13,12 +13,23 @@ export function createStorage(env: Bindings) {
   const base = env.S3_ENDPOINT
     ? `${env.S3_ENDPOINT.replace(/\/$/, '')}/${encodeURIComponent(env.S3_BUCKET!)}`
     : `https://${env.S3_BUCKET}.s3.${env.S3_REGION}.amazonaws.com`
+  const isBackblaze = new URL(base).hostname.endsWith('.backblazeb2.com')
   const url = (key: string) => `${base}/${key.split('/').map(encodeURIComponent).join('/')}`
   return {
     async put(key: string, body: string | ArrayBuffer, contentType = 'application/json') {
-      const response = await aws.fetch(url(key), { method: 'PUT', body,
-        headers: { 'Content-Type': contentType, 'If-None-Match': '*' }, signal: AbortSignal.timeout(30_000) })
-      if (!response.ok) throw new HTTPException(502, { message: 'Couldn’t upload the document. Please try again.' })
+      const uploadError = () => new HTTPException(502, { message: 'Couldn’t upload the document. Please try again.' })
+      const target = url(key)
+      const headers = new Headers({ 'Content-Type': contentType })
+      if (isBackblaze) {
+        // B2 returns 501 for conditional PUT. Each new write has a fresh,
+        // server-generated UUID key. Check for an existing object before writing.
+        const existing = await aws.fetch(target, { method: 'HEAD', signal: AbortSignal.timeout(30_000) })
+        if (existing.status !== 404) throw uploadError()
+      } else {
+        headers.set('If-None-Match', '*')
+      }
+      const response = await aws.fetch(target, { method: 'PUT', body, headers, signal: AbortSignal.timeout(30_000) })
+      if (!response.ok) throw uploadError()
     },
     async get(key: string) {
       const response = await aws.fetch(url(key), { signal: AbortSignal.timeout(30_000) })

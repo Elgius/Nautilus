@@ -362,6 +362,7 @@ model RoomMessage {
 
 model Document {
   knowledgeSources KnowledgeSource[]
+  hubIndex HubDocumentIndex?
   id               String         @id @default(uuid())
   organizationId   String
   roomId           String
@@ -730,6 +731,28 @@ model KnowledgeRun {
   @@map("knowledgeRun")
 }
 
+model HubDocumentIndex {
+  documentId String @id
+  versionId  String
+  ready      Boolean @default(false)
+  retryAt    DateTime
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  passages   HubDocumentPassage[]
+
+  @@map("hubDocumentIndex")
+}
+
+model HubDocumentPassage {
+  documentId String
+  ordinal    Int
+  locator    String
+  body       String
+  index      HubDocumentIndex @relation(fields: [documentId], references: [documentId], onDelete: Cascade)
+
+  @@id([documentId, ordinal])
+  @@map("hubDocumentPassage")
+}
+
 model HubConversation {
   organizationId String
   userId         String
@@ -750,6 +773,8 @@ model HubTurn {
   id             String @db.Uuid
   conversationId String @db.Uuid
   claimToken     String? @db.Uuid
+  documentIds    String[] @default([])
+  citations      Json?
   prompt         String
   reply          String
   unread         Boolean @default(false)

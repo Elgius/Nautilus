@@ -32,6 +32,22 @@ test('existing HTTP and Prisma conflict responses retain their status codes', as
   }
 })
 
+test('raw query errors distinguish schema mismatches from other database failures', async () => {
+  const log = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    for (const [sqlState, status] of [['42703', 503], ['42P01', 503], ['42601', 500]] as const) {
+      const response = await request(Object.assign(new Error('PRIVATE_QUERY'), { code: 'P2010', meta: {
+        driverAdapterError: { cause: { originalCode: sqlState, originalMessage: 'PRIVATE_COLUMN' } },
+      } }))
+      expect(response.status).toBe(status)
+      expect((await response.json() as { error: string }).error).toContain(status === 503
+        ? 'Apply pending database migrations' : 'Internal server error.')
+      expect(log.mock.calls.at(-1)?.[1]).toMatchObject({ prismaCode: 'P2010', sqlState })
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain('PRIVATE_')
+  } finally { log.mockRestore() }
+})
+
 test('unknown failures retain generic responses and do not log arbitrary error codes', async () => {
   const log = spyOn(console, 'error').mockImplementation(() => {})
   try {

@@ -1,5 +1,5 @@
-// Opt-in smoke test against an already running local server and configured Bunny
-// bucket. Creates isolated fixtures and removes them; never starts a server.
+// Opt-in smoke test against an already running local server and configured B2
+// bucket. Creates isolated fixtures and never starts a server.
 import assert from 'node:assert/strict'
 import { hashPassword } from 'better-auth/crypto'
 import { createDatabase } from '../scripts/db'
@@ -45,6 +45,7 @@ try {
   const download = await request(`${path}/attachments/${attachment.id}/url`)
   assert.equal(download.status, 200)
   const { url } = await download.json() as { url: string }
+  if (process.env.S3_ENDPOINT) assert.equal(new URL(url).origin, new URL(process.env.S3_ENDPOINT).origin)
   const original = await fetch(url)
   assert.equal(original.status, 200)
   assert.match(original.headers.get('content-disposition') || '', /attachment/)
@@ -56,7 +57,7 @@ try {
   const created = await request(`${path}/documents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Storage test document', kind: 'DOCUMENT' }) })
   assert.equal(created.status, 201)
   const { document } = await created.json() as { document: { id: string } }
-  const content = 'Persisted Bunny document test'
+  const content = 'Persisted room document test'
   const save = await request(`${path}/documents/${document.id}/versions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedVersionId: null, content }) })
   assert.equal(save.status, 201, `Document save failed: ${await save.clone().text()}`)
   const read = await (await request(`${path}/documents/${document.id}/content`)).json() as { content: unknown }

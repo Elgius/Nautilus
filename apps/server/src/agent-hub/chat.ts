@@ -3,13 +3,14 @@ import type { HubSource } from '../../../../shared/room-chat'
 import { createDatabase, type Database } from '../db'
 import { createKnowledgeSkill } from './knowledge'
 import { createDiscoverySkill } from './discovery'
+import { createHubDocumentSkill } from './documents'
 import { Hono } from 'hono'
 import { createUIMessageStreamResponse, toUIMessageStream } from 'ai'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { createAgentModel, createLLMAgent, parseAgentChat } from '../ai'
 import type { AppEnv } from '../index'
-import { generationTimeoutMs, hubIds, hubOwner, reserveTurn } from '../hub-history'
+import { generationTimeoutMs, hubIds, hubOwner, presentHubTurn, reserveTurn, savedHubContext } from '../hub-history'
 import { personalAgentScope } from '../personal-agents'
 
 // Mounted behind the existing session, live membership, and origin checks.
@@ -30,32 +31,37 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
   const prompt = input.messages[input.messages.length - 1].content
   const model = createAgentModel(c.env)
   const identity = { organizationId: c.get('organizationId'), userId: c.get('session').user.id }
-  const sessionId = owner ? undefined : c.get('session').session.id
+  const sessionId = c.get('session').session?.id
   const authorize = async (db: Database) => {
-    if (!await db.session.findFirst({ where: { id: sessionId, userId: identity.userId, expiresAt: { gt: new Date() } }, select: { id: true } }) ||
+    if (!sessionId || !await db.session.findFirst({ where: { id: sessionId, userId: identity.userId, expiresAt: { gt: new Date() } }, select: { id: true } }) ||
       !await db.member.findUnique({ where: { organizationId_userId: identity }, select: { id: true } })) throw new Error('Agent access expired.')
   }
   // Streamed tools may run after the HTTP middleware disconnects its request DB.
   const withDatabase = async <T>(action: (db: Database) => Promise<T>) => {
-    const db = createDatabase(c.env.DATABASE_URL)
-    try { await authorize(db); return await action(db) } finally { await db.$disconnect() }
+    const db = owner ? c.get('db') : createDatabase(c.env.DATABASE_URL)
+    try { await authorize(db); return await action(db) } finally { if (!owner) await db.$disconnect() }
   }
   const sources = new Map<string, HubSource>()
+  const documentIds = new Set<string>()
   const recordSources = async (incoming: HubSource[]) => { for (const source of incoming) sources.set(source.id, source) }
-  // Saved profile chats retain their existing plain-text history contract.
-  // Retrieval with revocable evidence belongs to the room-backed Hub history.
-  const agent = createLLMAgent(profile, model, owner ? [] : [
+  const agent = createLLMAgent(profile, model, owner ? [createHubDocumentSkill(withDatabase, c.env, owner, documentIds, sources)] : [
     createDiscoverySkill(withDatabase, identity.organizationId, identity.userId),
     createKnowledgeSkill(withDatabase, identity, ['ORGANIZATION'], c.req.raw.signal, recordSources),
   ])
   const claimToken = crypto.randomUUID()
   if (owner && history?.success) {
     const turn = await reserveTurn(c.get('db'), owner, { ...history.data, agentId: profile.id, prompt, reply: '' }, claimToken)
-    if (turn) return c.json({ agentId: profile.id, text: turn.reply, turn })
+    if (turn) {
+      const visible = await presentHubTurn(c.get('db'), owner, turn)
+      return c.json({ agentId: profile.id, text: visible.reply, citations: visible.citations, turn: visible })
+    }
   }
   const generate = async () => {
     const abortSignal = owner ? AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(generationTimeoutMs)]) : c.req.raw.signal
-    const options = { messages: input.messages, abortSignal }
+    const messages = owner && history?.success
+      ? await savedHubContext(c.get('db'), owner, history.data.conversationId, prompt, documentIds)
+      : input.messages
+    const options = { messages, abortSignal }
     if (input.stream) {
       const result = await agent.stream(options)
       let responseText = ''
@@ -82,12 +88,15 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
     if (owner && history?.success) {
       if (!result.text.trim()) throw new HTTPException(502, { message: 'The agent returned an empty reply.' })
       const createdAt = new Date()
-      const saved = await c.get('db').hubTurn.updateMany({
-        where: { ...owner, id: history.data.id, claimToken }, data: { reply: result.text, claimToken: null, createdAt, unread: true },
+      const db = c.get('db')
+      const turn = await presentHubTurn(db, owner, { ...history.data, documentIds: [...documentIds], citations: result.citations,
+        conversation: { agentId: profile.id }, prompt, reply: result.text, createdAt, unread: true })
+      const saved = await db.hubTurn.updateMany({
+        where: { ...owner, id: history.data.id, claimToken },
+        data: { reply: result.text, documentIds: [...documentIds], citations: result.citations, claimToken: null, createdAt, unread: true },
       })
       if (!saved.count) throw new HTTPException(409, { message: 'The request expired. Retry the message.' })
-      const turn = { ...history.data, createdAt: createdAt.getTime(), agentId: profile.id, prompt, reply: result.text, unread: true }
-      return c.json({ ...result, agentId: profile.id, turn })
+      return c.json({ ...result, text: turn.reply, citations: turn.citations, agentId: profile.id, turn })
     }
     return c.json({ agentId: profile.id, ...result })
   } catch (error) {

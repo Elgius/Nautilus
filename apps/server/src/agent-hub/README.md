@@ -1,6 +1,6 @@
 # Agent Hub
 
-The module owns the roomless compatibility chat (`chat.ts`), document discovery,
+The module owns Private conversations and the compatibility chat (`chat.ts`), document discovery,
 permission-scoped knowledge retrieval, and the authenticated durable-run HTTP API.
 It composes the existing room moderator, Office skills, planner, progress and
 scheduler rather than bypassing their authorization, independent review, revision
@@ -28,6 +28,14 @@ Room WebSocket invocations use the same options and execution path.
 
 ## Tools and data
 
+Private conversations can look up and read saved documents across the requesting
+user’s joined rooms. Cron indexes current saved document versions in batches
+using the same text and cell extraction as Knowledge. A title lookup followed
+by a direct read works as soon as a version is saved. Topic search returns
+matching passages once indexed. The Hub saves citations and checks document
+access again before serving saved answers, previews, or follow-up context.
+
+
 Saved document lookup, Word/table reads and edits, spreadsheet range/formula edits,
 and reviewed document creation come from Office skills. Kanban and Calendar share
 `listTasks`, `readTask`, `createTask`, `updateTask` and `deleteTask`; `date` determines
@@ -50,15 +58,16 @@ owner-scoped confirmation with a 60-second expiry, before independent review and
 the versioned writer. Cancellation declines pending confirmations. Interrupted
 runs preserve commits and never automatically replay writes.
 
-The Agents page consumes this API. Existing room chat shares activity, citations,
-confirmations and result cards. AI Elements components are adapted to the project's
+The Agents page opens directly to private conversations. In-room agent chat
+provides activity, citations, confirmations and result cards. AI Elements components are adapted to the project's
 Base UI primitives; upstream license and attribution are retained in the web app.
 The activity disclosure displays observed operations only. Checkpoints link to
 saved document versions and do not claim to restore or resume execution. File
 pickers and local attachments retain the existing local-only contract.
 
-No database migration or deployment is required by this code change. Live model
-execution still needs the existing AI, database, Office and storage bindings.
+Apply `20261129090000_hub_document_search` before running the updated API.
+The existing cron backfills older saved versions and picks up newly saved versions.
+Live model execution uses the existing AI, database, Office and storage bindings.
 
 ## Validation
 
@@ -67,14 +76,13 @@ From the repository root:
 ```sh
 bun test apps/server/tests/agent-hub.test.ts apps/server/tests/private-room-agents.test.ts
 bun run --filter @nautilus/web test:agent-hub
-bun apps/web/tests/agent-hub.browser.mjs # requires a web build and Chromium
 bun run --filter @nautilus/server test:room-socket
 bun run lint
 bun run typecheck
 bun run build
 ```
 
-The DOM and Chromium tests use deterministic API responses; the server tests use
+The DOM test uses deterministic API responses; the server tests use
 mock database/model boundaries. Database integration tests remain opt-in and need
 a dedicated test database. Builds do not deploy or apply migrations.
 
