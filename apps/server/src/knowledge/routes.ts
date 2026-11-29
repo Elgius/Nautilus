@@ -1,4 +1,7 @@
-import { MAX_KNOWLEDGE_HOURS } from '../../../../shared/knowledge-schedule'
+import { dreamerHistory, undoDreamerCorrection } from './dreamer/review'
+import { editMemory, listMemories, memoryEnabled, setMemoryEnabled } from './memory'
+import { containsMemorySecret } from './memory-context'
+import { dispatchTaggedSources } from './dispatch'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
@@ -22,7 +25,50 @@ knowledgeRoutes.get('/', async (c) => {
   if (cursor && !z.uuid().safeParse(cursor).success) throw new HTTPException(400, { message: 'Invalid source cursor.' })
   return c.json(await service(c).list(scope(c.req.query('scope')), cursor))
 })
-knowledgeRoutes.post('/sources', async (c) => c.json(await service(c).tag(await json(c)), 201))
+const memoryOwner = (c: import('hono').Context<AppEnv>) => ({ organizationId: c.get('organizationId'), userId: c.get('session').user.id })
+knowledgeRoutes.get('/dreamer', async (c) => {
+  return c.json({ corrections: await dreamerHistory(c.get('db'), memoryOwner(c)) })
+})
+knowledgeRoutes.post('/dreamer/:id/undo', async (c) => {
+  const id = z.uuid().safeParse(c.req.param('id'))
+  if (!id.success || !await undoDreamerCorrection(c.get('db'), memoryOwner(c), id.data)) {
+    throw new HTTPException(409, { message: 'This correction is no longer available to undo.' })
+  }
+  return c.json({ undone: true })
+})
+const memoryCursor = z.tuple([z.iso.datetime(), z.uuid()])
+knowledgeRoutes.get('/memories', async (c) => {
+  const raw = c.req.query('cursor')
+  const cursor = raw ? memoryCursor.safeParse(raw.split(',')) : undefined
+  if (cursor && !cursor.success) throw new HTTPException(400, { message: 'Invalid memory cursor.' })
+  const owner = memoryOwner(c), db = c.get('db')
+  const [rows, enabled] = await Promise.all([
+    listMemories(db, owner, cursor?.data ? { updatedAt: new Date(cursor.data[0]), id: cursor.data[1] } : undefined, 31),
+    memoryEnabled(db, owner),
+  ])
+  return c.json({ enabled, memories: rows.slice(0, 30), nextCursor: rows.length > 30 ? `${rows[29].updatedAt.toISOString()},${rows[29].id}` : null })
+})
+knowledgeRoutes.patch('/memories', async (c) => {
+  const input = z.strictObject({ enabled: z.boolean() }).safeParse(await json(c))
+  if (!input.success) throw new HTTPException(400, { message: 'Choose whether to enable personal memory.' })
+  await setMemoryEnabled(c.get('db'), memoryOwner(c), input.data.enabled)
+  return c.json(input.data)
+})
+knowledgeRoutes.patch('/memories/:memoryId', async (c) => {
+  const input = z.strictObject({ text: z.string().trim().min(1).max(600) }).safeParse(await json(c))
+  if (!input.success || containsMemorySecret(input.data.text)) throw new HTTPException(400, { message: 'Enter a memory without credentials, up to 600 characters.' })
+  if (!await editMemory(c.get('db'), memoryOwner(c), c.req.param('memoryId'), input.data.text)) throw new HTTPException(404, { message: 'Memory not found.' })
+  return c.json({ updated: true })
+})
+knowledgeRoutes.delete('/memories/:memoryId', async (c) => {
+  if (!await editMemory(c.get('db'), memoryOwner(c), c.req.param('memoryId'), null)) throw new HTTPException(404, { message: 'Memory not found.' })
+  return c.json({ removed: true })
+})
+knowledgeRoutes.post('/sources', async (c) => {
+  const result = await service(c).tag(await json(c))
+  await dispatchTaggedSources(c.get('db'), c.env, { sourceId: result.source.id })
+  return c.json(result, 201)
+})
 knowledgeRoutes.delete('/sources/:sourceId', async (c) => {
   await service(c).remove(scope(c.req.query('scope')), c.req.param('sourceId'))
   return c.json({ removed: true })
@@ -32,24 +78,17 @@ knowledgeRoutes.get('/sources/:sourceId/history', async (c) => {
   if (before && (!/^[1-9]\d*$/.test(before) || (!Number.isSafeInteger(Number(before)) || Number(before) > 2_147_483_647))) throw new HTTPException(400, { message: 'Invalid history cursor.' })
   return c.json(await service(c).history(scope(c.req.query('scope')), c.req.param('sourceId'), before ? Number(before) : undefined))
 })
-knowledgeRoutes.patch('/agents/:agentId', async c => {
-  const input = z.strictObject({ scope: scopeInput, refreshHours: z.number().int().min(1).max(MAX_KNOWLEDGE_HOURS) }).safeParse(await json(c))
-  if (!input.success) throw new HTTPException(400, { message: `Choose a Knowledge scope and a whole number of hours from 1 to ${MAX_KNOWLEDGE_HOURS}.` })
-  return c.json(await service(c).setAgentInterval(input.data.scope, c.req.param('agentId'), input.data.refreshHours))
-})
-knowledgeRoutes.post('/agents/:agentId', async (c) => {
-  const body = z.strictObject({ scope: scopeInput, command: z.enum(['pause', 'resume', 'refresh']) }).safeParse(await json(c))
-  if (!body.success) throw new HTTPException(400, { message: 'Choose a bucket and agent action.' })
-  return c.json(await service(c).controlAgent(body.data.scope, c.req.param('agentId'), body.data.command))
-})
 knowledgeRoutes.patch('/', async (c) => {
   const parsed = z.strictObject({ scope: scopeInput, enabled: z.boolean() }).safeParse(await json(c))
   if (!parsed.success) throw new HTTPException(400, { message: 'Specify the bucket and whether the agent is enabled.' })
-  return c.json({ base: await service(c).configure(parsed.data.scope, parsed.data.enabled) })
+  const base = await service(c).configure(parsed.data.scope, parsed.data.enabled)
+  if (base.enabled) await dispatchTaggedSources(c.get('db'), c.env, { knowledgeBaseId: base.id })
+  return c.json({ base })
 })
 knowledgeRoutes.post('/refresh', async (c) => {
   const parsed = z.strictObject({ scope: scopeInput }).safeParse(await json(c))
   if (!parsed.success) throw new HTTPException(400, { message: 'Choose a knowledge bucket.' })
-  await service(c).refresh(parsed.data.scope)
+  const knowledgeBaseId = await service(c).refresh(parsed.data.scope)
+  await dispatchTaggedSources(c.get('db'), c.env, { knowledgeBaseId })
   return c.json({ queued: true }, 202)
 })

@@ -314,3 +314,24 @@ test('a rejected review retains the valid read for a corrected batch but blocks 
   expect(h.reads).toHaveLength(1)
   expect(JSON.stringify(model.doGenerateCalls[3].prompt)).toContain('EDIT_ALREADY_REJECTED')
 })
+
+test('rememberTurn flags the turn and captures the context used to produce the final reply', async () => {
+  const { captureMemoryContext } = await import('../src/knowledge/memory-context')
+  const memory: import('../src/knowledge/memory-context').MemoryCapture = { requested: false, messages: [] }
+  const model = new MockLanguageModelV4({ doGenerate: [
+    call('readDocument', { documentId: 'doc-1' }, 'read'), call('rememberTurn', {}, 'remember'), done,
+  ] })
+  const { backend } = harness()
+  const agent = createAgentInterface(profile, model, createOfficeSkills(backend, new AbortController().signal), { memory })
+  const response = await agent.generate({ abortSignal: new AbortController().signal, messages: [
+    { role: 'user', content: 'Use ISO dates.' }, { role: 'assistant', content: 'Understood.' },
+    { role: 'user', content: 'Continue with the document.' },
+  ] })
+  expect(response.text).toBe('Saved.')
+  expect(memory.requested).toBe(true)
+  const captured = JSON.stringify(captureMemoryContext(memory.messages))
+  expect(captured).toContain('Use ISO dates.')
+  expect(captured).toContain('Continue with the document.')
+  expect(captured).toContain('Hello')
+  expect(captured).not.toContain('Platform safeguards')
+})

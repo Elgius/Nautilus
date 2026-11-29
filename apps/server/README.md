@@ -602,17 +602,29 @@ into an explicitly selected joined room.
 
 ## Knowledge agent
 
-Apply `20261112120000_knowledge_base` before running the updated API. The Worker
-adds a separate `KNOWLEDGE_WORKER` SQLite Durable Object (`knowledge-v1` migration).
-The existing minute cron dispatches due work; each enabled bucket is checked every
-**six hours** by default. Each workspace agent can have its own interval in each bucket, with additional checks requested by tagging, manual refresh, saved
-document head/title changes, and edits to explicitly tagged messages. Cron never
-calls the model. A durable alarm processes one source chunk at a time, checkpointing
-findings and resuming after interruptions. Provider requests use the existing
-`OPENAI_API_KEY` and `LLM_MODEL`, with provider storage disabled.
+Apply the Knowledge and Agent Memory Prisma migrations before running the API.
+Tag creation, saved document changes, and manual refresh send source events to
+the `KNOWLEDGE_WORKER` Durable Object. Use Refresh now to resume any source check
+that was queued before the event-driven worker was deployed. A durable alarm processes one source
+chunk at a time, checkpointing findings and retrying interrupted work.
 
-Knowledge uses a fixed, built-in agent rather than room agent profiles or private
-conversation history. It receives only one authorized tagged source chunk per model
+Interactive agents can flag a completed private turn for personal memory.
+Memory extraction receives the saved prompt and reply plus the bounded context
+from the final model step. It requires an exact user quote and checks source
+access before extraction and before persistence. Users can inspect, correct,
+forget, or pause personal memories in Knowledge. Private Hub and room chats
+automatically recall relevant memories for the user in the current workspace
+while source access remains valid. Model requests use `OPENAI_API_KEY` and
+`LLM_MODEL` with provider storage disabled.
+
+Dreamer queues completed room chats and saved Agent Hub turns for review. A
+visible Nautilus tab renews its presence lease every 25 seconds. After the last
+tab closes or its lease expires, an alarm waits 30 minutes before reviewing
+queued chats. Dreamer checks the presence generation and source access in the
+transaction that applies a correction. Corrections use verbatim user evidence
+and can be inspected and undone under **Knowledge → Dreamer**.
+
+Tagged source processing uses a fixed, built-in agent. It receives only one authorized tagged source chunk per model
 call. It has no document mutation, chat-history, browsing, or general search tools.
 Document text (including headers/footers), saved spreadsheet values/formulas, and
 legacy saved text/sheets are supported. No neighbouring messages, linked documents,
@@ -649,8 +661,12 @@ Routes (behind session, live organization membership, origin checks and no-store
   10 revisions/page with evidence and exact source versions.
 - `PATCH .../knowledge` accepts `{ scope, enabled }`.
 - `POST .../knowledge/refresh` accepts `{ scope }`, returning 202 for a queued check.
+- `GET .../knowledge/memories` lists personal memories with evidence and settings.
+- `PATCH .../knowledge/memories` accepts `{ enabled }`.
+- `PATCH .../knowledge/memories/:memoryId` corrects a memory with `{ text }`.
+- `DELETE .../knowledge/memories/:memoryId` forgets a memory.
 
-`nextRefreshAt` and leases use absolute database timestamps. Database sessions must
+Work leases use absolute database timestamps. Database sessions must
 use UTC (the Neon default), consistent with the installed Prisma Neon adapter.
 No database migration or cloud deployment is performed by builds.
 

@@ -30,7 +30,7 @@ export function KnowledgeSourceTag({ organizationId, roomId, documentId, message
         <label className="grid gap-2 text-sm font-medium">Knowledge bucket
           <ChoiceMenu className="rounded-md border bg-background p-2" value={scope} onValueChange={setScope} disabled={busy} label="Knowledge bucket" options={[{ value: "PERSONAL", label: "Personal — only you" }, { value: "ORGANIZATION", label: "Organization — everyone in this organization" }]} />
         </label>
-        <p className="text-sm text-muted-foreground">{scope === 'PERSONAL' ? 'Findings stay private to you in this organization.' : 'You are approving this source for organization-wide knowledge. You must be a room owner or an organization admin with room access.'} The agent checks every 6 hours and after saved source changes. Manage tags in Knowledge.</p>
+        <p className="text-sm text-muted-foreground">{scope === 'PERSONAL' ? 'Findings stay private to you in this organization.' : 'You are approving this source for organization-wide knowledge. You must be a room owner or an organization admin with room access.'} Knowledge checks when you tag a source or save changes. Manage tags in Knowledge.</p>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button disabled={busy} onClick={tag}>{busy ? 'Tagging…' : scope === 'PERSONAL' ? 'Tag for Personal Knowledge' : 'Approve and tag for Organization'}</Button>
       </DialogContent>

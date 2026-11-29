@@ -2,6 +2,9 @@ import { agentHub } from './agent-hub/routes'
 import { personalAgentScope } from './personal-agents'
 import { agentActivity } from './agent-activity'
 import { runScheduler } from './scheduler'
+import { sendDreamerPresence } from './knowledge/dreamer/events'
+import { presenceInput } from './knowledge/dreamer/presence'
+export { Dreamer } from './knowledge/dreamer/worker'
 export { KnowledgeWorker } from './knowledge/worker'
 import { knowledgeRoutes } from './knowledge/routes'
 export { RoomChat } from './room-chat'
@@ -81,6 +84,14 @@ const platformAdmin = createMiddleware<AppEnv>(async (c, next) => {
   })
   if (user?.platformRole !== 'admin') throw new HTTPException(403, { message: 'Platform administrator access required.' })
   await next()
+})
+
+app.post('/api/dreamer/presence', authenticated, bodyLimit({ maxSize: 1024 }), async (c) => {
+  if (c.req.header('Origin') !== c.env.WEB_ORIGIN) throw new HTTPException(403)
+  const input = presenceInput.safeParse(await c.req.json().catch(() => null))
+  if (!input.success) throw new HTTPException(400, { message: 'Invalid presence event.' })
+  await sendDreamerPresence(c.env, c.get('session').user.id, input.data)
+  return c.body(null, 204)
 })
 
 app.get('/api/me', authenticated, async (c) => {

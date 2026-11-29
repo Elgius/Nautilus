@@ -10,6 +10,7 @@ import type { DocumentEdit } from '../../../office/src/editing/docs'
 import type { SpreadsheetEdit } from '../../../office/src/editing/spreadsheets'
 import { guardRoomWrite } from './room-write-lock'
 import { SkillOperationError } from '../skill-operation-error'
+import { notifyTaggedDocument } from '../knowledge/dispatch'
 
 export type DocumentScope = { organizationId: string; roomId: string; documentId: string }
 export type DocumentActor = { userId: string; agentId?: never; workToken?: never } | { agentId: string; userId?: never; workToken: string }
@@ -60,7 +61,7 @@ export function createDocumentService(db: Database, env: Bindings, storage?: Sto
     // Preserve unreferenced objects for reconciliation if the DB commit fails.
     try {
       signal?.throwIfAborted()
-      return await db.$transaction(async (tx) => {
+      const version = await db.$transaction(async (tx) => {
         signal?.throwIfAborted()
         await guardRoomWrite(tx, scope, actor.workToken)
         // A concurrent writer is detected by the unique version number or the head comparison.
@@ -74,6 +75,8 @@ export function createDocumentService(db: Database, env: Bindings, storage?: Sto
         signal?.throwIfAborted()
         return version
       })
+      await notifyTaggedDocument(db, env, scope)
+      return version
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') throw new HTTPException(409, { message: 'A newer document version exists. Reload before saving.' })
       throw error

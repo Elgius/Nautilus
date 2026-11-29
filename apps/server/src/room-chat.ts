@@ -1,3 +1,5 @@
+import { queueDreamerTurn } from './knowledge/dreamer/events'
+import { dispatchMemoryTurn, memoryEnabled, recallMemories } from './knowledge/memory'
 import { authorizedHubHistory } from './agent-hub/knowledge'
 import { personalAgentScope, registerPersonalRoomAgent } from './personal-agents'
 import { SkillOperationError, errorDiagnostics } from './skill-operation-error'
@@ -44,8 +46,17 @@ export class RoomChat extends DurableObject<Bindings> {
   private get agentService() {
     return this.privateAgents ??= new PrivateRoomAgents({
       storage: this.ctx.storage,
+      dispatchMemory: (turn) => dispatchMemoryTurn(this.env, turn),
+      memoryEnabled: ({ organizationId, userId }) => this.withDatabase((db) => memoryEnabled(db, { organizationId, userId })),
+      recallMemory: ({ organizationId, userId }, prompt) => this.withDatabase((db) => recallMemories(db, { organizationId, userId }, prompt)),
       filterHistory: (identity, jobs) => this.withDatabase((db) => authorizedHubHistory(db, identity, jobs)),
-      archive: (identity, job) => this.withDatabase((db) => archiveAgentRun(db, identity, job)),
+      archive: async (identity, job) => {
+        await this.withDatabase((db) => archiveAgentRun(db, identity, job))
+        if (!identity.scheduledDeliveryId && job.source !== 'scheduled' && job.status === 'complete' && !job.question && job.reply.trim()) {
+          const { organizationId, roomId, userId } = identity
+          await queueDreamerTurn(this.env, { organizationId, roomId, userId, turnId: job.id })
+        }
+      },
       profile: (identity, agentId) => this.withDatabase(async (db) => {
         return registerPersonalRoomAgent(db, identity, agentId)
       }),

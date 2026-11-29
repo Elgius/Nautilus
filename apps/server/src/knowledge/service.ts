@@ -1,13 +1,8 @@
-import { personalAgentScope } from '../personal-agents'
 import { HTTPException } from 'hono/http-exception'
-import { queueSources } from './queue-sources'
 import { z } from 'zod'
 import type { Database } from '../db'
 import type { Prisma } from '../generated/prisma/client'
 
-import { DEFAULT_KNOWLEDGE_HOURS } from '../../../../shared/knowledge-schedule'
-
-export const REFRESH_MS = DEFAULT_KNOWLEDGE_HOURS * 60 * 60 * 1000
 export const scopeInput = z.enum(['PERSONAL', 'ORGANIZATION'])
 export const tagInput = z.strictObject({
   scope: scopeInput,
@@ -80,18 +75,7 @@ export function knowledgeService(db: Database, identity: KnowledgeIdentity) {
           run: allowed ? source.runs[0] ?? null : null,
           entry: allowed && entryIsCurrent(source, source.entry) ? source.entry : null })
       }
-      const roster = cursor ? [] : await db.agent.findMany({
-        where: personalAgentScope(organizationId, userId), orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, name: true, color: true, avatarIcon: true, avatarUrl: true, avatarDesign: true,
-          knowledgeSchedules: { where: { baseId: knowledgeBase.id }, select: { refreshHours: true, nextRefreshAt: true } },
-        },
-      })
-      const agents = roster.map(({ knowledgeSchedules, ...agent }) => ({
-        ...agent,
-        refreshHours: knowledgeSchedules[0]?.refreshHours ?? DEFAULT_KNOWLEDGE_HOURS,
-        nextRefreshAt: knowledgeSchedules[0]?.nextRefreshAt ?? knowledgeBase.nextRefreshAt,
-      }))
-      return { base: knowledgeBase, agents, agent: { name: 'Knowledge', refreshHours: DEFAULT_KNOWLEDGE_HOURS }, sources, nextCursor: rows.length > 25 ? rows[24].id : null }
+      return { base: { id: knowledgeBase.id, enabled: knowledgeBase.enabled }, sources, nextCursor: rows.length > 25 ? rows[24].id : null }
     },
     async tag(raw: unknown) {
       const input = tagInput.safeParse(raw)
@@ -112,7 +96,6 @@ export function knowledgeService(db: Database, identity: KnowledgeIdentity) {
         const source = existing
           ? await tx.knowledgeSource.update({ where: { id: existing.id }, data: { revokedAt: null, taggedByUserId: userId, taggedAt: new Date(), revision: { increment: 1 }, lastError: null } })
           : await tx.knowledgeSource.create({ data: { organizationId, roomId, knowledgeBaseId: knowledgeBase.id, documentId, messageId, taggedByUserId: userId } })
-        await tx.knowledgeBase.update({ where: { id: knowledgeBase.id }, data: { nextRefreshAt: new Date() } })
         return { source }
       })
     },
@@ -127,59 +110,15 @@ export function knowledgeService(db: Database, identity: KnowledgeIdentity) {
         await tx.knowledgeRun.updateMany({ where: { sourceId, status: { in: ['pending', 'running'] } }, data: { status: 'cancelled', findings: [], finishedAt: new Date(), leaseToken: null, leaseExpiresAt: null } })
       })
     },
-    async setAgentInterval(scope: KnowledgeScope, agentId: string, refreshHours: number) {
-      await manage(scope)
-      const knowledgeBase = await base(scope)
-      return db.$transaction(async tx => {
-        const baseId = knowledgeBase.id
-        await tx.$queryRaw`SELECT id FROM "knowledgeBase" WHERE id = ${baseId} FOR UPDATE`
-        const agent = await tx.agent.findFirst({ where: { id: agentId, ...personalAgentScope(organizationId, userId) }, select: { id: true } })
-        if (!agent) throw new HTTPException(404, { message: 'Agent not found.' })
-        const schedule = { refreshHours, nextRefreshAt: new Date(Date.now() + refreshHours * 3_600_000) }
-        return tx.knowledgeAgentSchedule.upsert({
-          where: { baseId_agentId: { baseId, agentId } },
-          create: { baseId, agentId, ...schedule }, update: schedule,
-        })
-      })
-    },
-    async controlAgent(scope: KnowledgeScope, agentId: string, command: 'pause' | 'resume' | 'refresh') {
-      if (command !== 'refresh') await manage(scope)
-      const knowledgeBase = await base(scope)
-      return db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "knowledgeBase" WHERE id = ${knowledgeBase.id} FOR UPDATE`
-        const current = await tx.knowledgeBase.findUniqueOrThrow({ where: { id: knowledgeBase.id } })
-        const agents = await tx.agent.findMany({ where: { organizationId }, select: { id: true } })
-        if (!await tx.agent.findFirst({ where: { id: agentId, ...personalAgentScope(organizationId, userId) }, select: { id: true } })) throw new HTTPException(404, { message: 'Agent not found.' })
-        const paused = new Set(current.enabled ? current.pausedAgentIds : agents.map(agent => agent.id))
-        if (command === 'refresh') {
-          if (paused.has(agentId)) throw new HTTPException(409, { message: 'Resume this agent before refreshing.' })
-          const queued = await queueSources(tx, current.id, new Date(), agentId)
-          return { queued }
-        }
-        if (command === 'pause') {
-          paused.add(agentId)
-          await tx.knowledgeRun.updateMany({
-            where: { trigger: `agent:${agentId}`, source: { knowledgeBaseId: current.id }, status: { in: ['pending', 'running'] } },
-            data: { status: 'cancelled', findings: [], leaseToken: null, leaseExpiresAt: null, finishedAt: new Date() },
-          })
-        } else {
-          paused.delete(agentId)
-        }
-        await tx.knowledgeBase.update({ where: { id: current.id }, data: {
-          enabled: current.enabled || command === 'resume', pausedAgentIds: Array.from(paused),
-        } })
-        return { enabled: !paused.has(agentId) }
-      })
-    },
     async configure(scope: KnowledgeScope, enabled: boolean) {
       await manage(scope)
       const knowledgeBase = await base(scope)
-      return db.knowledgeBase.update({ where: { id: knowledgeBase.id }, data: { enabled, ...(enabled ? { nextRefreshAt: new Date() } : {}) } })
+      return db.knowledgeBase.update({ where: { id: knowledgeBase.id }, data: { enabled } })
     },
     async refresh(scope: KnowledgeScope) {
       const knowledgeBase = await base(scope)
       if (!knowledgeBase.enabled) throw new HTTPException(409, { message: 'Resume the knowledge agent before refreshing.' })
-      await db.knowledgeBase.update({ where: { id: knowledgeBase.id }, data: { nextRefreshAt: new Date() } })
+      return knowledgeBase.id
     },
     async history(scope: KnowledgeScope, sourceId: string, before?: number) {
       const knowledgeBase = await base(scope)

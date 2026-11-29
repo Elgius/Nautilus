@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import useSWRInfinite from 'swr/infinite';
-import { BookOpen, Clock3, ExternalLink, LockKeyhole, Users, Trash2 } from 'lucide-react';
-import { KnowledgeAgentDrawer } from './knowledge-agent-drawer';
+import { ArrowUpRight, BookOpen, ChevronDown, FileText, LockKeyhole, MessageSquare, Plus, RefreshCw, Trash2, Moon, Users } from 'lucide-react';
+import { Dreamer } from './dreamer';
+import { PersonalMemory } from './personal-memory';
 import { Button } from '@/components/ui/button';
 import { useWorkspaceSession } from '@/components/auth/workspace-session';
 import { canManageOrganization } from '@/lib/auth-types';
@@ -25,13 +26,15 @@ function SourceHistory({ organizationId, scope, source }: { organizationId: stri
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (error) { setError(errorMessage(error)); }
   }
-  return <div className="mt-4 border-t pt-3">
-    <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide evidence and history' : 'Evidence and history'}</Button>
+  return <div className="knowledge-history">
+    <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <ChevronDown aria-hidden="true" />{open ? 'Hide evidence and history' : 'Evidence and history'}
+    </Button>
     {open && <div className="grid gap-4 pt-3">
       {!data && !loadError && <p role="status">Loading history…</p>}
       {loadError && <div role="alert">Couldn’t load history. <Button variant="ghost" onClick={() => void mutate()}>Retry</Button></div>}
-      {data?.flatMap((page) => page.revisions).map((revision) => <details key={revision.id} className="rounded-lg border p-3" open={revision.revision === source.entry?.revision}>
-        <summary className="cursor-pointer text-sm font-medium">Revision {revision.revision} · {new Date(revision.createdAt).toLocaleString()}</summary>
+      {data?.flatMap((page) => page.revisions).map((revision) => <details key={revision.id} className="knowledge-revision" open={revision.revision === source.entry?.revision}>
+        <summary className="cursor-pointer text-sm font-medium">Revision {revision.revision} <time dateTime={revision.createdAt}>{new Date(revision.createdAt).toLocaleString()}</time></summary>
         <p className="my-3 whitespace-pre-wrap text-sm">{revision.body}</p>
         <ul className="grid gap-2 text-xs text-muted-foreground">{revision.citations.map((citation) => <li key={citation.id}>
           <span>{citation.locator}</span>
@@ -59,61 +62,87 @@ function KnowledgeBucket({ organizationId, userId, scope, canManage }: { organiz
     catch (error) { setActionError(errorMessage(error)); }
     finally { setBusy(false); }
   }
-  return <>
-    {notice && <p role="status" className="mt-3 text-sm">{notice}</p>}
-    {(error || actionError) && <div role="alert" className="mt-3 text-sm text-destructive">{actionError || error.message} {error && <Button variant="ghost" size="sm" onClick={() => void mutate()}>Retry</Button>}</div>}
+  const hasMore = Boolean(data?.at(-1)?.nextCursor);
+  return <section className="knowledge-bucket" aria-labelledby="knowledge-sources-title">
     <div className="knowledge-section-title">
-      <h2>Tagged sources</h2>
-      {data && <span>{sources.length}{data.at(-1)?.nextCursor ? '+' : ''} {sources.length === 1 && !data.at(-1)?.nextCursor ? 'source' : 'sources'}</span>}
+      <div>
+        <h2 id="knowledge-sources-title">Tagged sources</h2>
+        {data && <p>{sources.length}{hasMore ? '+' : ''} {sources.length === 1 && !hasMore ? 'source' : 'sources'}</p>}
+      </div>
+      {base && <Button variant="outline" className="knowledge-control" disabled={busy || !base.enabled} onClick={() => void action('/refresh', 'POST', { scope }, 'Refresh queued. Tagged sources will be checked shortly.')}>
+        <RefreshCw aria-hidden="true" />Refresh now
+      </Button>}
     </div>
-    {!data && !error && <p role="status" className="py-8 text-sm">Loading knowledge…</p>}
-    {data && !sources.length && <div className="rounded-xl border border-dashed px-6 py-12 text-center"><BookOpen className="mx-auto mb-3 size-8 text-muted-foreground" /><h2 className="font-medium">Good work starts with good context.</h2><p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">Tag saved documents or individual room messages with Knowledge to start building this bucket. The agent reads only the sources you explicitly tag.</p></div>}
-    {sources.length > 0 && <div className="grid gap-4">{sources.map((source) => <article key={source.id} className="knowledge-source">
+    {notice && <p role="status" className="knowledge-feedback">{notice}</p>}
+    {(error || actionError) && <div role="alert" className="knowledge-feedback text-destructive">{actionError || error.message} {error && <Button variant="ghost" size="sm" onClick={() => void mutate()}>Retry</Button>}</div>}
+    {!data && !error && <p role="status" className="knowledge-empty text-sm">Loading knowledge…</p>}
+    {data && !sources.length && <div className="knowledge-empty">
+      <span className="knowledge-emblem"><BookOpen size={23} aria-hidden="true" /></span>
+      <h3>No tagged sources yet</h3>
+      <p>Open a room and choose <strong>Knowledge</strong> on a saved document or message to add it here.</p>
+      <Link className="knowledge-source-link knowledge-browse" href="/?view=Rooms">Browse rooms<ArrowUpRight size={15} aria-hidden="true" /></Link>
+    </div>}
+    {sources.length > 0 && <div className="knowledge-source-list">{sources.map((source) => <article key={source.id} className="knowledge-source">
       <div className="knowledge-source-row">
-        <div className="knowledge-source-summary">
-          <h3>{source.title}</h3>
-          <p><Clock3 size={16} aria-hidden="true" />{source.entry ? `Updated ${new Date(source.entry.updatedAt).toLocaleString()}` : source.run?.status === 'pending' || source.run?.status === 'running' ? `Processing · ${source.run.nextChunk} sections checked` : 'Awaiting source check'}</p>
+        <div className="knowledge-source-heading">
+          <span className="knowledge-emblem">
+            {source.messageId ? <MessageSquare size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}
+          </span>
+          <div className="knowledge-source-summary">
+            <h3>{source.title}</h3>
+            <p>{source.messageId ? 'Room message' : 'Document'}</p>
+          </div>
         </div>
         <div className="knowledge-actions">
-          {source.available && <Link className="knowledge-source-link" href={`/room-id=${encodeURIComponent(source.roomId)}${source.messageId ? `#message-${source.messageId}` : ''}`}><ExternalLink size={15} />Open source room</Link>}
+          {source.available && <Link className="knowledge-source-link" href={`/room-id=${encodeURIComponent(source.roomId)}${source.messageId ? `#message-${source.messageId}` : ''}`}>Open source room<ArrowUpRight size={15} aria-hidden="true" /></Link>}
           {source.canRemove && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${source.title} from Knowledge`} disabled={busy} onClick={() => void action(`/sources/${source.id}?scope=${scope}`, 'DELETE')}><Trash2 size={15} /></Button>}
         </div>
       </div>
+      <p className="knowledge-source-status">
+        {source.entry ? <>Updated <time dateTime={source.entry.updatedAt}>{new Date(source.entry.updatedAt).toLocaleString()}</time></> : source.run?.status === 'pending' || source.run?.status === 'running' ? `Processing (${source.run.nextChunk} sections checked)` : source.lastError ? 'Source check failed' : 'Awaiting source check'}
+      </p>
       {source.lastError && <p role="alert" className="mt-3 text-sm text-destructive">{source.lastError}</p>}
-      {source.entry && <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{source.entry.body}</p>}
+      {source.entry && <p className="knowledge-finding">{source.entry.body}</p>}
       {source.available && source.entry && <SourceHistory organizationId={organizationId} scope={scope} source={source} />}
     </article>)}</div>}
-    {data?.at(-1)?.nextCursor && <Button variant="outline" disabled={isValidating} onClick={() => void setSize(size + 1)}>Load more sources</Button>}
-    {base && <section aria-label="Workspace agents" className="grid gap-4">
-      <div className="knowledge-section-title"><h2>Workspace agents</h2></div>
-      {data[0].agents.length ? <div className="flex flex-wrap gap-x-5 gap-y-4">{data[0].agents.map(agent =>
-        <KnowledgeAgentDrawer key={agent.id} agent={agent} active={base.enabled && !base.pausedAgentIds.includes(agent.id)}
-          scope={scope} organizationId={organizationId} canManage={canManage} refreshHours={agent.refreshHours}
-          nextRefreshAt={agent.nextRefreshAt} onChange={() => mutate()} />
-      )}</div> : <div className="grid gap-3">
-        <p className="text-sm text-muted-foreground">No agents in this workspace yet. Knowledge checks tagged sources automatically.</p>
-        <p className="text-sm">{base.enabled ? 'Knowledge checks are active.' : 'Knowledge checks are paused.'}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={busy || !base.enabled} onClick={() => void action('/refresh', 'POST', { scope }, 'Refresh queued. Tagged sources will be checked shortly.')}>Refresh now</Button>
-          {canManage && <Button variant="outline" disabled={busy} onClick={() => void action('', 'PATCH', { scope, enabled: !base.enabled }, base.enabled ? 'Knowledge checks paused.' : 'Knowledge checks resumed.')}>{base.enabled ? 'Pause knowledge checks' : 'Resume knowledge checks'}</Button>}
-        </div>
-      </div>}
-    </section>}
-  </>;
+    {hasMore && <Button variant="outline" className="knowledge-control justify-self-start" disabled={isValidating} onClick={() => void setSize(size + 1)}>Load more sources</Button>}
+    {base && <div className="knowledge-checks">
+      <p><span aria-hidden="true" data-enabled={base.enabled} />{base.enabled ? 'Knowledge checks are active' : 'Knowledge checks are paused'}</p>
+      {canManage && <Button variant="ghost" size="sm" className="knowledge-control" disabled={busy} onClick={() => void action('', 'PATCH', { scope, enabled: !base.enabled }, base.enabled ? 'Knowledge checks paused.' : 'Knowledge checks resumed.')}>{base.enabled ? 'Pause knowledge checks' : 'Resume knowledge checks'}</Button>}
+    </div>}
+  </section>;
 }
 
-export function KnowledgeBase({ organizationId }: { organizationId: string }) {
+export function KnowledgeBase({ organizationId, onCreateRoom }: { organizationId: string; onCreateRoom?: () => void }) {
   const { session } = useWorkspaceSession();
-  const [scope, setScope] = useState<KnowledgeScope>('PERSONAL');
+  const [scope, setScope] = useState<KnowledgeScope | 'DREAMER'>('PERSONAL');
   const admin = canManageOrganization(session.memberships.find((m) => m.organizationId === organizationId)?.role);
-  return <section className="knowledge-library" aria-label="Knowledge base">
-    <div className="knowledge-scope">
-    <div className="flex gap-2" role="group" aria-label="Knowledge bucket">
-      <Button variant={scope === 'PERSONAL' ? 'default' : 'outline'} aria-pressed={scope === 'PERSONAL'} onClick={() => setScope('PERSONAL')}><LockKeyhole size={15} />Personal</Button>
-      <Button variant={scope === 'ORGANIZATION' ? 'default' : 'outline'} aria-pressed={scope === 'ORGANIZATION'} onClick={() => setScope('ORGANIZATION')}><Users size={15} />Organization</Button>
+  const personal = scope === 'PERSONAL';
+  const dreamer = scope === 'DREAMER';
+  return <section className="knowledge-library" aria-labelledby="knowledge-title">
+    <header className="knowledge-header">
+      <div className="knowledge-intro">
+        <div>
+          <h1 id="knowledge-title">Knowledge</h1>
+          <p>Findings from tagged documents and room messages.</p>
+        </div>
+        {onCreateRoom && <Button variant="outline" className="knowledge-create" onClick={onCreateRoom}><Plus aria-hidden="true" />Create room</Button>}
+      </div>
+      <div className="knowledge-scope" role="group" aria-label="Knowledge bucket">
+        <Button variant="ghost" aria-pressed={personal} onClick={() => setScope('PERSONAL')}><LockKeyhole aria-hidden="true" />Personal</Button>
+        <Button variant="ghost" aria-pressed={scope === 'ORGANIZATION'} onClick={() => setScope('ORGANIZATION')}><Users aria-hidden="true" />Organization</Button>
+        <Button variant="ghost" aria-pressed={dreamer} onClick={() => setScope('DREAMER')}><Moon aria-hidden="true" />Dreamer</Button>
+      </div>
+    </header>
+    <div className="knowledge-index">
+      <p className="knowledge-visibility" role="status">
+        {personal || dreamer ? <LockKeyhole size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}
+        {personal || dreamer ? 'Visible only to you' : 'Shared with your organization'}
+      </p>
+      {dreamer ? <Dreamer key={`${organizationId}:${session.user.id}`} organizationId={organizationId} userId={session.user.id} /> : <div className="knowledge-columns" data-personal={personal}>
+        <KnowledgeBucket key={`${organizationId}:${session.user.id}:${scope}`} organizationId={organizationId} userId={session.user.id} scope={scope} canManage={personal || admin} />
+        {personal && <PersonalMemory key={`${organizationId}:${session.user.id}`} organizationId={organizationId} userId={session.user.id} />}
+      </div>}
     </div>
-    <p>Personal knowledge is visible only to you. Organization knowledge is shared with your team.</p>
-    </div>
-    <KnowledgeBucket key={`${organizationId}:${session.user.id}:${scope}`} organizationId={organizationId} userId={session.user.id} scope={scope} canManage={scope === 'PERSONAL' || admin} />
   </section>;
 }

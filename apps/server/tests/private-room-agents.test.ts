@@ -1,3 +1,4 @@
+import type { MemoryTurn } from '../src/knowledge/memory-context'
 import { AgentRunError } from '../src/skill-operation-error'
 import { expect, test } from 'bun:test'
 import { PrivateRoomAgents, type PrivateAgentMessage, type AgentRunContext } from '../src/private-room-agents'
@@ -14,8 +15,9 @@ function harness(options: { questionCount?: number; question?: boolean; archive?
   const alarms: number[] = []
   const list = (source: Map<string, unknown>, { prefix, limit }: { prefix: string; limit?: number }) =>
     new Map([...source].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => a.localeCompare(b)).slice(0, limit))
+  const keys = (key: string | string[]) => Array.isArray(key) ? key : [key]
   const store = {
-    get: async <T>(key: string) => structuredClone(values.get(key)) as T | undefined,
+    get: async <T>(key: string | string[]) => Array.isArray(key) ? new Map(key.map((item) => [item, structuredClone(values.get(item)) as T])) : structuredClone(values.get(key)) as T | undefined,
     put: async (key: string, value: unknown) => { values.set(key, structuredClone(value)) },
     delete: async (key: string) => values.delete(key),
     transaction: <T>(callback: (tx: unknown) => Promise<T>) => {
@@ -23,8 +25,12 @@ function harness(options: { questionCount?: number; question?: boolean; archive?
         const local = new Map(values), changed = new Set<string>()
         const tx = {
           get: async <T>(key: string) => structuredClone(local.get(key)) as T | undefined,
-          put: async (key: string, value: unknown) => { changed.add(key); local.set(key, structuredClone(value)) },
-          delete: async (key: string) => { changed.add(key); return local.delete(key) },
+          put: async (key: string | Record<string, unknown>, value: unknown) => {
+            for (const [id, item] of typeof key === 'string' ? [[key, value] as const] : Object.entries(key)) {
+              changed.add(id); local.set(id, structuredClone(item))
+            }
+          },
+          delete: async (key: string | string[]) => keys(key).map((id) => { changed.add(id); return local.delete(id) }).length,
           list: async (options: { prefix: string; limit?: number }) => list(local, options),
           getAlarm: async () => local.get('@alarm') ?? null,
           setAlarm: async (at: number) => { alarms.push(at); changed.add('@alarm'); local.set('@alarm', at) },
@@ -738,4 +744,63 @@ test('question continuations retain Hub options and reject withdrawn knowledge',
   await h.service.answer(alice, input)
   await new Promise((resolve) => setTimeout(resolve, 0)); await Promise.all(h.tasks)
   expect((await h.service.history(alice)).at(-1)?.options).toEqual(options)
+})
+
+test('memory dispatch reads the saved final turn and survives a failed handoff', async () => {
+  const h = harness({ onRun: async (run) => {
+    run.memory!.requested = true
+    run.memory!.messages = [{ role: 'user', content: 'Use ISO dates.' }]
+  } })
+  const dispatched: MemoryTurn[] = []
+  h.deps.dispatchMemory = async () => { throw new Error('Worker unavailable') }
+  const id = crypto.randomUUID()
+  await h.invoke(alice, 'Use ISO dates.', id)
+  await Promise.all(h.tasks)
+  const saved = (await h.service.history(alice)).find((job) => job.id === id)
+  expect(saved?.status).toBe('complete')
+  expect([...h.values.keys()].some((key) => key.startsWith('memory-dispatch:'))).toBe(true)
+  h.deps.dispatchMemory = async (turn) => { dispatched.push(turn) }
+  h.restart().wake()
+  await Promise.all(h.tasks)
+  expect(dispatched).toEqual([expect.objectContaining({
+    turnId: id, userId: alice.userId, prompt: 'Use ISO dates.', reply: saved?.reply,
+    context: [{ role: 'user', content: 'Use ISO dates.' }],
+  })])
+  expect([...h.values.keys()].some((key) => key.startsWith('memory-'))).toBe(false)
+})
+
+
+test('private room chats recall memories with Organization knowledge in both Ask and Work modes', async () => {
+  const h = harness()
+  const lookups: { identity: ChatIdentity; prompt: string }[] = []
+  h.deps.dispatchMemory = async () => {}
+  h.deps.recallMemory = async (identity, prompt) => {
+    lookups.push({ identity, prompt })
+    return ['Use ISO dates.']
+  }
+  for (const mode of ['read', 'write'] as const) {
+    const instruction = `Format dates in ${mode} mode`
+    await h.service.invoke(alice, {
+      requestId: crypto.randomUUID(), agentId: profile.id, instruction, mode, knowledge: ['ORGANIZATION'],
+    })
+    await settle(h.tasks)
+    expect(h.calls.at(-1)?.at(-1)?.content).toContain('Use ISO dates.')
+    expect(lookups.at(-1)).toEqual({ identity: alice, prompt: instruction })
+  }
+  expect(lookups).toHaveLength(2)
+
+  h.deps.memoryEnabled = async () => false
+  await h.invoke(alice, 'Format dates with memory paused')
+  await settle(h.tasks)
+  expect(h.calls.at(-1)?.at(-1)?.content).toBe('Format dates with memory paused')
+  expect(lookups).toHaveLength(2)
+
+  h.deps.memoryEnabled = async () => true
+  const id = crypto.randomUUID()
+  await h.service.invoke({ ...alice, scheduledDeliveryId: id }, {
+    requestId: id, agentId: profile.id, instruction: 'Format dates on schedule',
+  }, { scheduled: true })
+  await settle(h.tasks)
+  expect(h.calls.at(-1)).toEqual([{ role: 'user', content: 'Format dates on schedule' }])
+  expect(lookups).toHaveLength(2)
 })

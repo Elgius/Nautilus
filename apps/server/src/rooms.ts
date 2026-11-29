@@ -1,3 +1,4 @@
+import { notifyTaggedDocument } from './knowledge/dispatch'
 import { personalAgentScope } from './personal-agents'
 import { plannerRoutes } from './planner/routes'
 import { schedulerRoutes } from './scheduler/routes'
@@ -216,6 +217,7 @@ rooms.patch('/:roomId/documents/:documentId', async (c) => {
     return tx.document.update({ where: { id: c.req.param('documentId'), roomId: c.req.param('roomId'), organizationId: c.get('organizationId') },
       data: { title: text(input.title, 'Document title', 150), category: text(input.category ?? 'Notes', 'Category', 70), status } })
   })
+  await notifyTaggedDocument(c.get('db'), c.env, { organizationId: c.get('organizationId'), roomId: c.req.param('roomId'), documentId: document.id })
   return c.json({ document })
 })
 

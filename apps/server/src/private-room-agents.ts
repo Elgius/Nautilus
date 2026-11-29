@@ -1,3 +1,6 @@
+import { captureMemoryContext, type MemoryCapture, type MemoryTurn } from './knowledge/memory-context'
+import { deleteMemoryTurn, readMemoryTurn, storeMemoryTurn } from './knowledge/memory-storage'
+import { withRecalledMemories } from './knowledge/memory'
 import { assertHubJobSize, mergeHubProvenance } from './agent-hub/provenance'
 import { buildHubCitations } from '../../../shared/agent-citations'
 import { hubOptions } from './agent-hub/contracts'
@@ -14,6 +17,7 @@ export type PrivateAgentMessage = { role: 'user' | 'assistant'; content: string 
 export type AgentRunContext = {
   id: string; token: string
   options?: HubOptions
+  memory?: MemoryCapture
   agentId?: string
   tool?: (call: HubToolCall) => Promise<void>
   sources?: (sources: HubSource[]) => Promise<void>
@@ -44,6 +48,9 @@ type Dependencies = {
   stream: (profile: PrivateAgentProfile, messages: PrivateAgentMessage[], signal: AbortSignal, identity: ChatIdentity, run: AgentRunContext) => AsyncIterable<string>
   send: (identity: ChatIdentity, event: PrivateAgentEvent) => Promise<void>
   waitUntil: (task: Promise<void>) => void
+  memoryEnabled?: (identity: ChatIdentity) => Promise<boolean>
+  recallMemory?: (identity: ChatIdentity, prompt: string) => Promise<string[]>
+  dispatchMemory?: (turn: MemoryTurn) => Promise<void>
   filterHistory?: (identity: ChatIdentity, jobs: PrivateAgentJob[]) => Promise<PrivateAgentJob[]>
   changed?: (identity: ChatIdentity) => Promise<void>
   archive?: (identity: ChatIdentity, job: PrivateAgentJob) => Promise<void>
@@ -51,6 +58,7 @@ type Dependencies = {
 const QUEUE = 'room-work:queue'
 const ACTIVITIES = 'room-work:activities:'
 const OUTBOX = 'activity-archive:'
+const MEMORY_OUTBOX = 'memory-dispatch:'
 type ArchiveEntry = { identity: ChatIdentity; job: PrivateAgentJob }
 const RUN_MS = 180_000
 
@@ -74,6 +82,7 @@ export class PrivateRoomAgents {
   private deliveries = new Map<string, Promise<void>>()
   private active = new Map<string, AbortController>()
   private archiving = false
+  private dispatchingMemory = false
   private lastArchived = new Map<string, { at: number; signature: string }>()
   private knowledgeUnavailable = new Set<string>()
   constructor(private deps: Dependencies) {}
@@ -103,6 +112,29 @@ export class PrivateRoomAgents {
       } catch { success = false }
     }
     return success
+  }
+  private requestMemoryDispatch() {
+    const dispatch = this.deps.dispatchMemory
+    if (!dispatch || this.dispatchingMemory) return
+    this.dispatchingMemory = true
+    this.deps.waitUntil((async () => {
+      try {
+        const entries = await this.deps.storage.list<string>({ prefix: MEMORY_OUTBOX, limit: 20 })
+        for (const [marker, key] of entries) {
+          const turn = await readMemoryTurn(this.deps.storage, key)
+          if (turn) await dispatch(turn)
+          await this.deps.storage.transaction(async (tx) => {
+            await deleteMemoryTurn(tx, key)
+            await tx.delete(marker)
+          })
+        }
+        if ((await this.deps.storage.list({ prefix: MEMORY_OUTBOX, limit: 1 })).size) {
+          await scheduleRoomAlarm(this.deps.storage, Date.now() + 1000)
+        }
+      } catch {
+        await scheduleRoomAlarm(this.deps.storage, Date.now() + 30_000)
+      } finally { this.dispatchingMemory = false }
+    })())
   }
   async archiveHistory(identity: ChatIdentity) {
     // Persist original answers and their dependencies. Authorization belongs at
@@ -253,6 +285,7 @@ export class PrivateRoomAgents {
   }
   wake() {
     this.requestArchive()
+    this.requestMemoryDispatch()
     this.readsRequested = true; this.writesRequested = true
     if (!this.pumpingReads) {
       this.pumpingReads = true
@@ -493,11 +526,21 @@ export class PrivateRoomAgents {
         }
       })().catch((error: unknown) => { deliveryError = error }).finally(() => { pending = undefined })
     }
-    const save = async (waitForDelivery = true) => {
+    const save = async (waitForDelivery = true, memoryTurn?: MemoryTurn) => {
       // A terminal or committed state must follow every in-flight partial update.
       await pending
       latest = undefined
-      await this.storeJob(entry.identity, snapshot())
+      const update = snapshot()
+      if (memoryTurn) {
+        const memoryKey = 'memory-turn:' + key
+        await this.deps.storage.transaction(async (tx) => {
+          await this.putJob(tx, entry.identity, update)
+          await storeMemoryTurn(tx, memoryKey, memoryTurn)
+          await tx.put(MEMORY_OUTBOX + key, memoryKey)
+          await scheduleEarlierAlarm(tx, Date.now() + 100)
+        })
+        this.requestMemoryDispatch()
+      } else await this.storeJob(entry.identity, update)
       const delivery = this.safeSend(entry.identity, job)
       if (waitForDelivery) await delivery
       else this.deps.waitUntil(delivery)
@@ -544,7 +587,13 @@ export class PrivateRoomAgents {
       await save(false)
       const signal = AbortSignal.any([controller.signal, deadline])
       signal.throwIfAborted()
+      const memory: MemoryCapture | undefined = !entry.identity.scheduledDeliveryId && this.deps.dispatchMemory &&
+        (await this.deps.memoryEnabled?.(entry.identity).catch(() => false) ?? true)
+        ? { requested: false, messages: [] } : undefined
+      const recalled = memory
+        ? await this.deps.recallMemory?.(entry.identity, currentInstruction).catch(() => []) ?? [] : []
       const context: AgentRunContext = {
+        memory,
         id: job.id, token: entry.mode === 'read' ? '' : entry.token!, mode: entry.mode ?? 'write', stage, agentId: profile.id, options: job.options,
         askUser: entry.canAskUser && !entry.identity.scheduledDeliveryId ? async (input) => {
           signal.throwIfAborted()
@@ -615,7 +664,7 @@ export class PrivateRoomAgents {
       }
       await context.activity({ runId: job.id, agentId: profile.id, agentName: profile.name, color: profile.color, phase: 'planning' }, profile.id)
       let lastSent = 0
-      for await (const delta of this.deps.stream(profile, messages, signal, entry.identity, context)) {
+      for await (const delta of this.deps.stream(profile, withRecalledMemories(messages, recalled), signal, entry.identity, context)) {
         signal.throwIfAborted()
         if (deliveryError) throw deliveryError
         stage('reply.first-delta')
@@ -631,7 +680,15 @@ export class PrivateRoomAgents {
       signal.throwIfAborted()
       if (!job.reply.trim() && !job.question) throw new AgentRunError('EMPTY_RESPONSE')
       if (!await this.deps.canAccess(entry.identity)) throw new AgentRunError('ACCESS_DENIED')
-      job.status = 'complete'; job.finishedAt = new Date().toISOString(); job.activities = []; await save(); controller.signal.throwIfAborted(); stage('complete')
+      job.status = 'complete'; job.finishedAt = new Date().toISOString(); job.activities = []
+      const memoryTurn: MemoryTurn | undefined = memory?.requested && !job.question && job.reply.trim() ? {
+        turnId: job.id, organizationId: entry.identity.organizationId, userId: entry.identity.userId,
+        roomId: entry.identity.roomId, completedAt: job.finishedAt, prompt: currentInstruction, reply: job.reply,
+        context: captureMemoryContext(memory.messages), sources: job.sources, knowledgeReferences: job.knowledgeReferences,
+      } : undefined
+      await save(true, memoryTurn)
+      if (!memoryTurn) controller.signal.throwIfAborted()
+      stage('complete')
     } catch (error) {
       for (const call of job.tools ?? []) if (call.status === 'running') { call.status = 'failed'; call.summary = 'Execution interrupted. Review saved results before retrying.' }
       job.errorCode = this.knowledgeUnavailable.has(key) ? 'ACCESS_DENIED' : controller.signal.aborted ? 'RUN_CANCELLED' : deadline.aborted ? 'RUN_TIMEOUT'

@@ -49,7 +49,7 @@ export function createKnowledgeSkill(withDatabase: <T>(action: (db: Database) =>
 }
 
 /** Do not replay withdrawn knowledge through chat history or back into a model. */
-export async function authorizedHubHistory<T extends Pick<PrivateAgentJob, 'reply' | 'sources' | 'knowledgeReferences' | 'citations' | 'knowledgeUnavailable'>>(db: Database, identity: KnowledgeIdentity, jobs: T[]): Promise<(T & { citations: HubCitation[]; knowledgeUnavailable?: boolean })[]> {
+export async function authorizedHubHistory<T extends Pick<PrivateAgentJob, 'reply' | 'sources' | 'knowledgeReferences' | 'citations' | 'knowledgeUnavailable'>>(db: Pick<Database, 'knowledgeSource' | 'member' | 'roomMember'>, identity: KnowledgeIdentity, jobs: T[]): Promise<(T & { citations: HubCitation[]; knowledgeUnavailable?: boolean })[]> {
   const ids = [...new Set(jobs.flatMap((job) => (job.knowledgeReferences ?? job.sources?.filter((source) => !source.kind || source.kind === 'knowledge'))?.map((source) => source.id) ?? []))]
   if (!ids.length) return jobs.map((job) => ({ ...job, citations: buildHubCitations(job.reply, job.sources ?? []) }))
   const rows = await db.knowledgeSource.findMany({ where: { organizationId: identity.organizationId, id: { in: ids }, revokedAt: null,

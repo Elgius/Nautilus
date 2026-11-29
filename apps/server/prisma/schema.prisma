@@ -16,6 +16,10 @@ datasource db {
 }
 
 model User {
+  dreamerPresence DreamerPresence?
+  agentMemories AgentMemory[]
+  agentMemoryTurns AgentMemoryTurn[]
+  agentMemorySettings AgentMemorySettings[]
   activityRuns AgentActivityRun[]
   knowledgeBases KnowledgeBase[]
   knowledgeSources KnowledgeSource[]
@@ -94,6 +98,9 @@ model Verification {
 }
 
 model Organization {
+  agentMemories AgentMemory[]
+  agentMemoryTurns AgentMemoryTurn[]
+  agentMemorySettings AgentMemorySettings[]
   knowledgeBases KnowledgeBase[]
   id          String   @id
   name        String
@@ -110,6 +117,7 @@ model Organization {
 }
 
 model Member {
+  dreamerReviews DreamerReview[]
   hubConversations HubConversation[]
   id             String       @id
   organizationId String
@@ -258,6 +266,7 @@ enum DocumentStatus {
 }
 
 model Room {
+  agentMemories AgentMemory[]
   activityRuns AgentActivityRun[]
   agentProgress AgentProgress[]
   tasks PlannerTask[]
@@ -818,4 +827,86 @@ model AgentActivityRun {
   @@index([organizationId, userId, createdAt, id, roomId])
   @@index([organizationId, userId, status, createdAt])
   @@map("agentActivityRun")
+}
+
+model AgentMemory {
+  dreamerCorrections DreamerCorrection[]
+  id                String   @id @default(uuid())
+  organizationId    String
+  userId            String
+  key               String
+  text              String
+  quote             String
+  sourceTurnId      String
+  sourceRoomId      String?
+  sourceCompletedAt DateTime @db.Timestamptz(3)
+  updatedAt         DateTime @default(now()) @db.Timestamptz(3)
+  editedAt          DateTime? @db.Timestamptz(3)
+  forgottenAt       DateTime? @db.Timestamptz(3)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceRoom   Room?        @relation(fields: [sourceRoomId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, key])
+  @@index([organizationId, userId, updatedAt], map: "agentMemory_owner_updated_idx")
+  @@map("agentMemory")
+}
+
+model AgentMemoryTurn {
+  organizationId String
+  userId         String
+  turnId         String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId, turnId])
+  @@map("agentMemoryTurn")
+}
+
+model AgentMemorySettings {
+  organizationId String
+  userId         String
+  enabled        Boolean
+  changedAt      DateTime @default(now()) @db.Timestamptz(3)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId])
+  @@map("agentMemorySettings")
+}
+
+model DreamerPresence {
+  userId       String   @id
+  generation   Int
+  tabs         Json
+  offlineSince DateTime @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("dreamerPresence")
+}
+
+model DreamerReview {
+  organizationId String
+  userId         String
+  turnKey        String
+  member         Member @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+  @@id([organizationId, userId, turnKey])
+  @@map("dreamerReview")
+}
+
+model DreamerCorrection {
+  id                  String   @id @default(uuid())
+  memoryId            String
+  sourceTurnId        String
+  sourceRoomId        String?
+  quote               String
+  previousText        String
+  previousQuote       String
+  previousTurnId      String
+  previousRoomId      String?
+  previousCompletedAt DateTime @db.Timestamptz(3)
+  appliedAt           DateTime @db.Timestamptz(3)
+  undoneAt            DateTime? @db.Timestamptz(3)
+  memory              AgentMemory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  @@index([memoryId, appliedAt], map: "dreamerCorrection_memory_applied_idx")
+  @@map("dreamerCorrection")
 }

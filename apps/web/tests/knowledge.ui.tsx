@@ -18,25 +18,39 @@ const originalFetch = globalThis.fetch;
 const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
 const states = new Map<KnowledgeScope, KnowledgePage>();
 for (const scope of ['PERSONAL', 'ORGANIZATION'] as const) states.set(scope, {
-  base: { id: scope, enabled: true, pausedAgentIds: [], nextRefreshAt: '2026-11-12T20:00:00Z', lastCheckedAt: null }, agents: [{ id: 'a', name: 'Atlas', refreshHours: 6, nextRefreshAt: '2026-11-12T20:00:00Z' }, { id: 'b', name: 'Fin', refreshHours: 6, nextRefreshAt: '2026-11-12T20:00:00Z' }], agent: { name: 'Knowledge', refreshHours: 6 }, nextCursor: null,
+  base: { id: scope, enabled: true }, nextCursor: null,
   sources: [{ id: `${scope}-source`, roomId: 'room', documentId: 'document', messageId: null, title: `${scope} source`, available: true, taggedAt: '2026-11-12T14:00:00Z', canRemove: true, lastError: null, run: null,
     entry: { id: scope, title: `${scope} source`, body: scope === 'PERSONAL' ? 'PRIVATE FINDING' : 'TEAM FINDING', revision: 1, updatedAt: '2026-11-12T14:00:00Z' } }],
 });
+let memoryEnabled = true;
+let memories = [{ id: 'memory', text: 'Use ISO dates', quote: 'Always use ISO dates', sourceRoomId: 'room' }];
+const dreamerCorrection = {
+  id: 'dream-correction', quote: 'From now on, use DD/MM/YYYY.', previousText: 'Use ISO dates.',
+  appliedAt: '2026-11-29T10:00:00Z', undoneAt: null as string | null, sourceRoomId: 'room', canUndo: true,
+};
 Object.assign(globalThis, { fetch: async (input: string, init?: RequestInit) => {
   const url = new URL(String(input), dom.location.origin), method = init?.method ?? 'GET';
   const body = init?.body ? JSON.parse(String(init.body)) : undefined;
   requests.push({ path: url.pathname + url.search, method, body });
   const scope = (body?.scope ?? url.searchParams.get('scope')) as KnowledgeScope;
+  if (url.pathname === '/api/dreamer/presence') return new Response(null, { status: 204 });
+  if (url.pathname.endsWith('/dreamer')) return Response.json({ corrections: [dreamerCorrection] });
+  if (method === 'POST' && url.pathname.endsWith('/dreamer/dream-correction/undo')) {
+    dreamerCorrection.undoneAt = '2026-11-29T11:00:00Z';
+    dreamerCorrection.canUndo = false;
+    return Response.json({ undone: true });
+  }
   if (method === 'GET' && url.pathname.endsWith('/history')) return Response.json({ revisions: [{ id: 'revision', revision: 1, title: 'Evidence', body: 'Saved report', createdAt: '2026-11-12T14:00:00Z', citations: [{ id: 'citation', locator: 'Document body; UTF-16 0–20', documentVersionId: 'version', messageHash: null }] }], nextCursor: null });
   if (method === 'POST' && url.pathname.endsWith('/sources')) return Response.json({ source: { id: 'tag' } }, { status: 201 });
-  if (method === 'POST' && url.pathname.endsWith('/agents/a')) {
-    if (body.command !== 'refresh') states.get(scope)!.base.pausedAgentIds = body.command === 'pause' ? ['a'] : [];
-    return Response.json({ queued: 1 });
+  if (url.pathname.endsWith('/memories')) {
+    if (method === 'PATCH') { memoryEnabled = body.enabled; return Response.json({ enabled: memoryEnabled }); }
+    return Response.json({ enabled: memoryEnabled, memories, nextCursor: null });
   }
-  if (method === 'PATCH' && url.pathname.endsWith('/agents/a')) {
-    states.get(scope)!.agents[0].refreshHours = body.refreshHours;
-    return Response.json({ refreshHours: body.refreshHours });
+  if (url.pathname.endsWith('/memories/memory') && method === 'DELETE') {
+    memories = [];
+    return Response.json({ removed: true });
   }
+  if (method === 'POST' && url.pathname.endsWith('/refresh')) return Response.json({ queued: true });
   if (method === 'PATCH') { states.get(scope)!.base.enabled = body.enabled; return Response.json({ base: states.get(scope)!.base }); }
   if (method === 'DELETE') { states.get(scope)!.sources = []; return Response.json({ removed: true }); }
   return Response.json(states.get(scope));
@@ -58,41 +72,33 @@ async function click(text: string) {
 }
 try {
   await renderKnowledge();
-  assert.doesNotMatch(container.textContent!, /Refresh now/);
+  assert.match(container.textContent!, /Use ISO dates/);
+  await click('Pause auto memory');
+  assert.equal(memoryEnabled, false);
+  await click('Enable auto memory');
+  assert.equal(memoryEnabled, true);
+  await click('Forget');
+  await click('Forget memory');
+  assert.doesNotMatch(container.textContent!, /Use ISO dates/);
   assert.match(container.textContent!, /PRIVATE FINDING/);
+  await click('Dreamer');
+  assert.match(container.textContent!, /Dreamer corrections/);
+  assert.match(container.textContent!, /From now on, use DD\/MM\/YYYY/);
+  await click('Undo correction');
+  assert.match(container.textContent!, /Undone/);
   await click('Organization');
   assert.match(container.textContent!, /TEAM FINDING/);
   assert.doesNotMatch(container.textContent!, /PRIVATE FINDING/);
   await click('Evidence and history');
   assert.match(container.textContent!, /UTF-16 0–20/);
-  await click('Atlas, Active');
-  assert.match(document.body.textContent!, /every 6 hours/);
-  const hours = document.querySelector<HTMLInputElement>('input[type="number"]')!;
-  const save = [...document.querySelectorAll('button')].find(b => b.textContent === 'Save interval')!;
-  for (const [value, valid] of [['25', false], ['0', false], ['1.5', false], ['', false], ['1', true], ['24', true]] as const) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(hours, value);
-      hours.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    assert.equal(save.disabled, !valid, 'Interval: ' + value);
-  }
-  await click('Save interval');
-  assert.match(document.body.textContent!, /every 24 hours/);
-  await click('Refresh now');
-  assert.ok(requests.some((r) => r.method === 'POST' && r.path.endsWith('/agents/a') && r.body?.command === 'refresh' && r.body?.scope === 'ORGANIZATION'));
-  await click('Pause agent');
-  assert.ok(container.querySelector('[aria-label="Fin, Active"]'));
-  assert.ok(container.querySelector('[aria-label="Atlas, Rest"]'));
-  assert.equal([...document.querySelectorAll('button')].find((b) => b.textContent === 'Refresh now')!.disabled, true);
-  await click('Resume agent');
-  await click('Close');
+  assert.doesNotMatch(container.textContent!, /Personal memory/);
   const remove = container.querySelector<HTMLButtonElement>('[aria-label="Remove ORGANIZATION source from Knowledge"]')!;
   await act(async () => { remove.click(); await new Promise((r) => setTimeout(r, 20)); });
   assert.doesNotMatch(container.textContent!, /TEAM FINDING/);
-  assert.match(container.textContent!, /Good work starts with good context/);
+  assert.match(container.textContent!, /No tagged sources yet/);
 
-  // Existing paused buckets remain recoverable without creating a workspace agent.
-  for (const state of states.values()) { state.agents = []; state.base.enabled = false; }
+  // Existing paused buckets remain recoverable.
+  for (const state of states.values()) state.base.enabled = false;
   await renderKnowledge();
   assert.match(container.textContent!, /Knowledge checks are paused/);
   assert.equal([...container.querySelectorAll('button')].find(b => b.textContent === 'Refresh now')!.disabled, true);
@@ -121,7 +127,7 @@ try {
   assert.match(document.body.textContent!, /Other messages and linked documents are excluded/);
   await click('Tag for Personal Knowledge');
   assert.ok(requests.some((r) => r.path.endsWith('/sources') && r.body?.messageId === 'message' && r.body.scope === 'PERSONAL' && !('documentId' in r.body)));
-  console.log('Knowledge UI passed: separate buckets, schedules, agent and empty-roster controls, permissions, evidence, removal, and explicit message tagging.');
+  console.log('Knowledge UI passed: personal memory, separate buckets, event refresh, permissions, evidence, removal, and explicit message tagging.');
 } finally {
   await act(async () => { root.unmount(); });
   globalThis.fetch = originalFetch;

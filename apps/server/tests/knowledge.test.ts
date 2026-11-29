@@ -3,7 +3,7 @@ import type { AppEnv } from '../src/index'
 import type { Database } from '../src/db'
 import type { Bindings } from '../src/env'
 import { createAgentModel } from '../src/ai'
-import { REFRESH_MS, sourceAccess, entryIsCurrent, tagInput, type Source } from '../src/knowledge/service'
+import { sourceAccess, entryIsCurrent, tagInput, type Source } from '../src/knowledge/service'
 import { documentChunks, textChunks, validateFindings } from '../src/knowledge/content'
 import { generateFindings } from '../src/knowledge/generate'
 
@@ -13,8 +13,7 @@ const source = (scope: 'PERSONAL' | 'ORGANIZATION' = 'PERSONAL') => ({
   base: { scope, ownerUserId: scope === 'PERSONAL' ? 'owner' : null },
 } as Source)
 
-test('six-hour cadence and exact-source tags reject inferred grants and identity injection', () => {
-  expect(REFRESH_MS).toBe(21_600_000)
+test('exact-source tags reject inferred grants and identity injection', () => {
   const roomId = crypto.randomUUID(), documentId = crypto.randomUUID(), messageId = crypto.randomUUID()
   expect(tagInput.safeParse({ scope: 'PERSONAL', roomId, documentId }).success).toBe(true)
   for (const patch of [{ documentId, messageId }, {}, { documentId, userId: 'other' }, { documentId, agentId: 'other' }, { documentId, scope: 'public' }]) {

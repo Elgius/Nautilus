@@ -324,7 +324,7 @@ export async function* streamRoomModerator(env: Bindings, identity: ChatIdentity
     skills.push(createPlannerReadSkill(identity, profile, run, withDatabase, signal))
     if (run.askUser) skills.push(createAgentQuestionSkill(run, signal))
     yield* streamPrivateRoomAgent(env, profile, messages, signal, createAgentModel, completeHubSkills(skills, hubRun, identity, withDatabase, signal), {
-      reasoning: run.options?.reasoning, tool: run.tool, steps: 16, timeout: 175_000, toolCallConcurrency: 3, stage: run.stage,
+      memory: run.memory, reasoning: run.options?.reasoning, tool: run.tool, steps: 16, timeout: 175_000, toolCallConcurrency: 3, stage: run.stage,
       loggingContext: { ...loggingContext, kind: 'read-only' }, onIssue: run.issue,
     })
     return
@@ -343,10 +343,12 @@ export async function* streamRoomModerator(env: Bindings, identity: ChatIdentity
     }),
     specialist: async (agent, instruction, activeSignal, specialistSkills) => {
       let report = ''
-      for await (const chunk of streamPrivateRoomAgent(env, agent, [{ role: 'user', content: instruction }], activeSignal, createAgentModel, withHubReadSources(specialistSkills, identity, hubRun.sources), { preview: run.preview, onIssue: run.issue, loggingContext: { ...loggingContext, kind: 'specialist', parentAgentId: profile.id } })) {
+      const memory = run.memory ? { requested: false, messages: [] } : undefined
+      for await (const chunk of streamPrivateRoomAgent(env, agent, [{ role: 'user', content: instruction }], activeSignal, createAgentModel, withHubReadSources(specialistSkills, identity, hubRun.sources), { memory, preview: run.preview, onIssue: run.issue, loggingContext: { ...loggingContext, kind: 'specialist', parentAgentId: profile.id } })) {
         report += chunk
         if (report.length > 16_000) throw new Error('Specialist report too large')
       }
+      if (memory?.requested && run.memory) run.memory.requested = true
       return report
     },
   }
@@ -364,7 +366,7 @@ export async function* streamRoomModerator(env: Bindings, identity: ChatIdentity
   skills.push(createProgressSkill(identity, { agentId: profile.id, workToken: run.token, runId: run.id }, withDatabase, signal))
   skills.push(createPlannerSkill(identity, profile, run, withDatabase, signal, { ...dependencies, review: async (edit, active) => reviewPlannerEdit(createAgentModel(env), messages, { ...edit, reads: [...edit.reads, ...await knowledgeEvidence.reads()] }, active, loggingContext) }))
   if (!identity.scheduledDeliveryId) skills.push(createSchedulerSkill(identity, profile.id, withDatabase, signal))
-  yield* streamPrivateRoomAgent(env, profile, messages, signal, createAgentModel, completeHubSkills(skills, hubRun, identity, withDatabase, signal), { stage: run.stage, reasoning: run.options?.reasoning, tool: run.tool, steps: 32, timeout: 175_000, preview: run.preview, onIssue: run.issue, loggingContext: { ...loggingContext, kind: 'moderator' } })
+  yield* streamPrivateRoomAgent(env, profile, messages, signal, createAgentModel, completeHubSkills(skills, hubRun, identity, withDatabase, signal), { memory: run.memory, stage: run.stage, reasoning: run.options?.reasoning, tool: run.tool, steps: 32, timeout: 175_000, preview: run.preview, onIssue: run.issue, loggingContext: { ...loggingContext, kind: 'moderator' } })
   // The queue consumes this stream before setting the job's terminal status.
   if (hasPendingArtifactReviews()) throw new AgentRunError('ARTIFACT_REVIEW_REQUIRED')
 }

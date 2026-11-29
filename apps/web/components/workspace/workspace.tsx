@@ -369,10 +369,9 @@ export function Workspace({ children }: { children?: ReactNode }) {
             <Suspense fallback={<ViewLoading />}>
             {dataError && <div role="alert" className="mb-4 rounded-xl border p-4"><p>{dataError.message}</p><Button variant="outline" className="mt-2" onClick={() => { if (needsRooms) void roomData.mutate(); if (needsAgents) void agentData.mutate(); }}>Retry loading</Button></div>}
             {waitingForData ? (!dataError && <ViewLoading />) : <>
-            {(view === "Rooms" || view === "Knowledge") && (
+            {view === "Rooms" && (
               <PageHeading
-                title={view === "Rooms" ? <>Rooms <span className="ml-1 text-muted-foreground">{rooms.length}</span></> : "Knowledge"}
-                description={view === "Knowledge" ? "Findings from explicitly tagged documents and room messages." : undefined}
+                title={<>Rooms <span className="ml-1 text-muted-foreground">{rooms.length}</span></>}
                 action={<Button onClick={openCreateRoom}><Plus size={16} />Create room</Button>}
               />
             )}
@@ -564,7 +563,13 @@ export function Workspace({ children }: { children?: ReactNode }) {
               onCreate={() => { setNotice(""); setModal("agent"); }}
               onCreateRoom={(id) => { setSelectedAgents([id]); setNotice(""); setModal("room"); }} />}
             {view === "Activity" && <ViewBoundary><AgentActivity key={`${session.activeOrganization!.id}:${session.user.id}`} organizationId={session.activeOrganization!.id} userId={session.user.id} /></ViewBoundary>}
-            {view === "Knowledge" && <ViewBoundary><KnowledgeBase key={session.activeOrganization!.id} organizationId={session.activeOrganization!.id} /></ViewBoundary>}
+            {view === "Knowledge" && <ViewBoundary>
+              <KnowledgeBase
+                key={session.activeOrganization!.id}
+                organizationId={session.activeOrganization!.id}
+                onCreateRoom={openCreateRoom}
+              />
+            </ViewBoundary>}
             {view === "Settings" && (
               <>
               <PageHeading title="Settings" />

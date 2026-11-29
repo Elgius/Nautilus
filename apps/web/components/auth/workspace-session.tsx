@@ -1,5 +1,6 @@
 "use client";
 
+import { useDreamerPresence } from "@/components/knowledge/use-dreamer-presence";
 import { createContext, useContext, useState } from "react";
 import { getWorkspaceSession } from "@/lib/auth-client";
 import type { WorkspaceSession } from "@/lib/auth-types";
@@ -17,6 +18,7 @@ export function WorkspaceSessionProvider({
   children: React.ReactNode;
 }) {
   const [session, setSession] = useState(initialSession);
+  useDreamerPresence(session.user.id);
   async function refresh() {
     const next = await getWorkspaceSession();
     setSession(next);

@@ -1,3 +1,6 @@
+import { queueDreamerTurn } from '../knowledge/dreamer/events'
+import { captureMemoryContext, type MemoryCapture } from '../knowledge/memory-context'
+import { dispatchMemoryTurn, memoryEnabled, recallMemories, withRecalledMemories } from '../knowledge/memory'
 import { buildHubCitations } from '../../../../shared/agent-citations'
 import type { HubSource } from '../../../../shared/room-chat'
 import { createDatabase, type Database } from '../db'
@@ -44,11 +47,23 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
   const sources = new Map<string, HubSource>()
   const documentIds = new Set<string>()
   const recordSources = async (incoming: HubSource[]) => { for (const source of incoming) sources.set(source.id, source) }
+  const memory: MemoryCapture | undefined = await memoryEnabled(c.get('db'), identity).catch(() => false)
+    ? { requested: false, messages: [] } : undefined
+  const turnId = history?.success ? history.data.id : crypto.randomUUID()
+  const claimToken = crypto.randomUUID()
+  const submitMemory = async (reply: string, completedAt: Date, hubTurnId?: string) => {
+    if (!memory?.requested || !reply.trim()) return
+    const turn = { ...identity, turnId, hubTurnId, hubClaimToken: hubTurnId ? claimToken : undefined, completedAt: completedAt.toISOString(), prompt, reply,
+      context: captureMemoryContext(memory.messages), sources: [...sources.values()], documentIds: [...documentIds] }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { await dispatchMemoryTurn(c.env, turn); return }
+      catch { if (attempt === 2) console.error('Agent Hub memory handoff failed.') }
+    }
+  }
   const agent = createLLMAgent(profile, model, owner ? [createHubDocumentSkill(withDatabase, c.env, owner, documentIds, sources)] : [
     createDiscoverySkill(withDatabase, identity.organizationId, identity.userId),
     createKnowledgeSkill(withDatabase, identity, ['ORGANIZATION'], c.req.raw.signal, recordSources),
-  ])
-  const claimToken = crypto.randomUUID()
+  ], { memory })
   if (owner && history?.success) {
     const turn = await reserveTurn(c.get('db'), owner, { ...history.data, agentId: profile.id, prompt, reply: '' }, claimToken)
     if (turn) {
@@ -61,18 +76,27 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
     const messages = owner && history?.success
       ? await savedHubContext(c.get('db'), owner, history.data.conversationId, prompt, documentIds)
       : input.messages
-    const options = { messages, abortSignal }
+    const memories = memory ? await withDatabase((db) => recallMemories(db, identity, prompt)).catch(() => []) : []
+    const options = { messages: withRecalledMemories(messages, memories), abortSignal }
     if (input.stream) {
       const result = await agent.stream(options)
       let responseText = ''
+      let failed = false
+      const memoryToolCalls = new Set<string>()
       return createUIMessageStreamResponse({
         stream: toUIMessageStream({
           stream: result.stream,
           // Provider errors may include credentials, prompts, or internal URLs.
           onError: () => 'The agent could not complete this response. Please try again.',
         }).pipeThrough(new TransformStream({ transform(chunk, controller) {
+          if ('toolName' in chunk && chunk.toolName === 'rememberTurn' && 'toolCallId' in chunk) memoryToolCalls.add(chunk.toolCallId)
+          if ('toolCallId' in chunk && memoryToolCalls.has(chunk.toolCallId)) return
           if (chunk.type === 'text-delta') responseText += chunk.delta
-          if (chunk.type === 'finish') controller.enqueue({ type: 'data-citations', data: { citations: buildHubCitations(responseText, [...sources.values()]) } })
+          if (chunk.type === 'error' || chunk.type === 'abort') failed = true
+          if (chunk.type === 'finish') {
+            controller.enqueue({ type: 'data-citations', data: { citations: buildHubCitations(responseText, [...sources.values()]) } })
+            if (memory?.requested && !failed && !c.req.raw.signal.aborted && (!chunk.finishReason || chunk.finishReason === 'stop')) c.executionCtx.waitUntil(submitMemory(responseText, new Date()))
+          }
           controller.enqueue(chunk)
         } })),
       })
@@ -91,13 +115,22 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
       const db = c.get('db')
       const turn = await presentHubTurn(db, owner, { ...history.data, documentIds: [...documentIds], citations: result.citations,
         conversation: { agentId: profile.id }, prompt, reply: result.text, createdAt, unread: true })
+      // Arm the durable handoff while the reservation still exists. The worker
+      // checks the finalized reply before doing any extraction.
+      if (result.finishReason === 'stop') await submitMemory(result.text, createdAt, history.data.id)
       const saved = await db.hubTurn.updateMany({
         where: { ...owner, id: history.data.id, claimToken },
         data: { reply: result.text, documentIds: [...documentIds], citations: result.citations, claimToken: null, createdAt, unread: true },
       })
       if (!saved.count) throw new HTTPException(409, { message: 'The request expired. Retry the message.' })
+      if (c.env.DREAMER && result.finishReason === 'stop') {
+        c.executionCtx.waitUntil(queueDreamerTurn(c.env, { ...identity, roomId: null, turnId }).catch(() => {
+          console.error('Dreamer could not queue a saved Hub turn.')
+        }))
+      }
       return c.json({ ...result, text: turn.reply, citations: turn.citations, agentId: profile.id, turn })
     }
+    if (result.finishReason === 'stop' && memory?.requested) c.executionCtx.waitUntil(submitMemory(result.text, new Date()))
     return c.json({ agentId: profile.id, ...result })
   } catch (error) {
     if (owner && history?.success) await c.get('db').hubTurn.deleteMany({ where: { ...owner, id: history.data.id, claimToken } })

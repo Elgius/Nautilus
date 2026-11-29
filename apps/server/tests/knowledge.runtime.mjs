@@ -4,10 +4,13 @@ import { Miniflare } from 'miniflare'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const fixture = `
-const state = { calls: 0, active: 0, maxActive: 0, status: 'pending' };
+const state = { calls: 0, active: 0, maxActive: 0, status: 'pending', memoryCalls: 0, memoryReplyLength: 0 };
 export const LEASE_MS = 1000;
 export const stats = () => ({ ...state });
 export const createDatabase = () => ({ $disconnect: async () => {}, knowledgeRun: { findUnique: async () => ({ status: state.status }) } });
+export async function processMemoryTurn(_db, _env, turn) {
+  state.memoryCalls++; state.memoryReplyLength = turn.reply.length;
+}
 export async function processKnowledgeStep() {
   state.calls++; state.active++; state.maxActive = Math.max(state.maxActive, state.active);
   await new Promise(resolve => setTimeout(resolve, 100)); state.active--;
@@ -17,10 +20,10 @@ export async function processKnowledgeStep() {
 const bundle = await build({
   stdin: { contents: `import { KnowledgeWorker } from './src/knowledge/worker'; import { stats } from 'knowledge-fixture';
     export class KnowledgeTestWorker extends KnowledgeWorker { async fetch(request) { if (new URL(request.url).pathname === '/stats') return Response.json(stats()); return super.fetch(request); } }
-    export default { fetch(request, env) { return env.KNOWLEDGE_WORKER.get(env.KNOWLEDGE_WORKER.idFromName('test')).fetch(request); } };`, resolveDir: root, loader: 'ts' },
+    export default { fetch(request, env) { return env.KNOWLEDGE_WORKER.get(env.KNOWLEDGE_WORKER.idFromName(new URL(request.url).searchParams.get('object') || 'test')).fetch(request); } };`, resolveDir: root, loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', external: ['cloudflare:workers'],
   plugins: [{ name: 'knowledge-test', setup(builder) {
-    builder.onResolve({ filter: /^(knowledge-fixture|\.\/runner|\.\.\/db)$/ }, () => ({ path: 'fixture', namespace: 'knowledge-test' }))
+    builder.onResolve({ filter: /^(knowledge-fixture|\.\/runner|\.\/memory|\.\.\/db)$/ }, () => ({ path: 'fixture', namespace: 'knowledge-test' }))
     builder.onLoad({ filter: /.*/, namespace: 'knowledge-test' }, () => ({ contents: fixture, loader: 'ts' }))
   } }],
 })
@@ -34,7 +37,7 @@ const wake = () => mf.dispatchFetch('https://knowledge.test/wake', { method: 'PO
 try {
   assert.equal((await mf.dispatchFetch('https://knowledge.test/wake')).status, 404)
   assert.equal((await wake()).status, 202)
-  // Repeated cron deliveries overlap processing and must not lose the next alarm.
+  // Repeated event deliveries overlap processing and must not lose the next alarm.
   for (let i = 0; i < 8; i++) { await new Promise(resolve => setTimeout(resolve, 40)); assert.equal((await wake()).status, 202) }
   const deadline = Date.now() + 5000
   let state
@@ -46,5 +49,22 @@ try {
   assert.equal(state.calls, 2, 'both checkpoint steps execute exactly once')
   assert.equal(state.maxActive, 1, 'alarms must not execute chunks concurrently')
   assert.equal(state.status, 'complete')
-  console.log('Knowledge durable worker passed: wake validation, repeated deliveries, chunk continuation, and serialized alarms.')
+  const reply = '😊'.repeat(32_000)
+  const sendMemory = () => mf.dispatchFetch('https://knowledge.test/memory?object=memory', { method: 'POST', body: JSON.stringify({
+    turnId: 'private-turn', prompt: 'Use ISO dates', reply, context: [],
+  }) })
+  assert.equal((await sendMemory()).status, 202)
+  assert.equal((await sendMemory()).status, 202)
+  const memoryDeadline = Date.now() + 5000
+  do {
+    state = await (await mf.dispatchFetch('https://knowledge.test/stats')).json()
+    if (state.memoryCalls) break
+    await new Promise(resolve => setTimeout(resolve, 20))
+  } while (Date.now() < memoryDeadline)
+  assert.equal(state.memoryCalls, 1)
+  assert.equal(state.memoryReplyLength, reply.length)
+  assert.equal((await sendMemory()).status, 202)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  assert.equal((await (await mf.dispatchFetch('https://knowledge.test/stats')).json()).memoryCalls, 1)
+  console.log('Knowledge durable worker passed: serialized chunk processing, memory payload storage, and replay deduplication.')
 } finally { await mf.dispose() }
