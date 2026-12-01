@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { ArrowUp, ArrowUpRight, Bot, CircleAlert, Ghost, Hash, MessageCircle, Plus, RotateCcw, Search, Settings2, X } from "lucide-react";
 import { Message as ChatMessage } from "@/components/ui/message";
@@ -19,6 +19,7 @@ type Message = { role: "user" | "assistant"; content: string; citations?: HubTur
 type Thread = { retry?: { prompt: string; id: string }; draft: string; pending: string; partialReply: string; error: { detail: string; retryable: boolean } | null; completed?: boolean };
 const empty: Thread = { draft: "", pending: "", partialReply: "", error: null };
 const genericReplyError = "The agent could not complete this response. Please try again.";
+const followReplyDistance = 64;
 
 type HubProps = {
   userId: string; organizationId: string; agents: Agent[]; rooms: Room[]; onCreate: () => void;
@@ -43,6 +44,7 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
   const [threads, setThreads] = useState<Record<string, Thread>>({});
   const requests = useRef(new Map<string, AbortController>());
   const scroll = useRef<HTMLDivElement>(null);
+  const followReply = useRef(true);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [reload, setReload] = useState(0);
   const [summaries, setSummaries] = useState<HubSummary[]>([]);
@@ -172,9 +174,12 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
     const active = requests.current;
     return () => { for (const request of active.values()) request.abort(); };
   }, []);
-  useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [conversationId, messages.length, thread.pending, thread.partialReply]);
+  useLayoutEffect(() => {
+    followReply.current = true;
+  }, [agent?.id, conversationId]);
+  useLayoutEffect(() => {
+    if (followReply.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [agent?.id, conversationId, messages.length, thread.pending, thread.partialReply]);
 
   function update(id: string, change: Partial<Thread>) {
     setThreads((previous) => ({ ...previous, [id]: { ...(previous[id] ?? empty), ...change } }));
@@ -196,9 +201,7 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
         body: JSON.stringify({ stream: true, messages: [{ role: "user", content }], history: { id: turnId, conversationId: id } }), signal: controller.signal,
       });
       retryable = response.ok || response.status >= 500 || [408, 409, 429].includes(response.status);
-      let partialReply = "";
-      const turn = await readHubReply(response, turnId, (delta) => {
-        partialReply += delta;
+      const turn = await readHubReply(response, turnId, (partialReply) => {
         if (!controller.signal.aborted) update(id, { partialReply });
       });
       if (controller.signal.aborted) return;
@@ -274,7 +277,10 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
             </DropdownMenuGroup>
           </DropdownMenuContent></DropdownMenu>
       </header>
-      <div className="hub-history" ref={scroll} aria-label={`Conversation with ${agent.name}`} tabIndex={0}>
+      <div className="hub-history" ref={scroll} aria-label={`Conversation with ${agent.name}`} tabIndex={0}
+        onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+          followReply.current = scrollHeight - scrollTop - clientHeight <= followReplyDistance;
+        }}>
         {!transcriptReady && !storageError && <p role="status">Loading conversation…</p>}
         {transcriptReady && !messages.length && <div className="hub-welcome"><AgentPortrait agent={agent} animated /><h2>{agent.name}</h2><p>{agent.role}</p>
           <button disabled={!historyReady} onClick={() => void send("What can you help me with?")}><MessageCircle size={15} />What can you help me with?<ArrowUpRight size={14} /></button></div>}

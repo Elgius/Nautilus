@@ -8,7 +8,7 @@ import type { Database } from '../src/db'
 
 // The parent application provides authentication and membership middleware.
 // Exercise this router's tenant predicate without a real database or LLM key.
-function harness(found: boolean, historyDatabase?: Partial<Database>) {
+function harness(found: boolean, historyDatabase?: object) {
   const lookups: unknown[] = []
   const app = new Hono<AppEnv>()
   app.use('*', async (c, next) => {
@@ -87,11 +87,13 @@ test('roomless streaming responses include citation JSON before the finish event
   } finally { mockedFetch.mockRestore() }
 })
 
-test('saved chat streams before saving and withholds document-backed text until the access check', async () => {
+test('saved chat streams by model step, replays the saved reply, and protects document-backed text', async () => {
   const history = { id: crypto.randomUUID(), conversationId: crypto.randomUUID() }
   let saved: ({ claimToken: string | null; reply: string; prompt: string; createdAt: Date }) | undefined
   let priorDocument = false
   let documentReadable = true
+  let memoryEnabled = false
+  let streamMemoryStep = false
   const hubTurn = {
     createMany: async ({ data }: { data: { claimToken: string; reply: string; prompt: string } }) => {
       if (saved) return { count: 0 }
@@ -110,10 +112,11 @@ test('saved chat streams before saving and withholds document-backed text until 
     },
   }
   const { app } = harness(true, {
+    agentMemorySettings: { findUnique: async () => ({ enabled: memoryEnabled }) },
     $transaction: async (run: (tx: unknown) => unknown) => run({
       hubTurn, hubConversation: { createMany: async () => {}, findUniqueOrThrow: async () => ({ agentId: 'agent-1' }) },
     }),
-  } as Partial<Database>)
+  })
   const connection = spyOn(database, 'createDatabase').mockReturnValue({ hubTurn, session: { findFirst: async () => ({ id: 'session' }) },
     document: { findMany: async () => documentReadable ? [{ id: 'doc' }] : [] },
     member: { findUnique: async () => ({ id: 'member' }) }, $disconnect: async () => {} } as unknown as Database)
@@ -122,10 +125,17 @@ test('saved chat streams before saving and withholds document-backed text until 
   const encoding = new TextEncoder()
   const mockedFetch = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(async () => new Response(new ReadableStream({
     start(controller) {
-      for (const event of providerEvents.slice(0, -1)) controller.enqueue(encoding.encode(providerEvent(event)))
+      const memoryStep = streamMemoryStep
+      streamMemoryStep = false
+      const write = (event: unknown) => controller.enqueue(encoding.encode(providerEvent(event)))
+      for (const event of providerEvents.slice(0, -1)) {
+        write(memoryStep && event.type === 'response.output_text.delta' ? { ...event, delta: 'Let me remember that.' } : event)
+      }
       finishProvider = (ok) => {
         if (!ok) { controller.error(new Error('Private provider error')); return }
-        controller.enqueue(encoding.encode(providerEvent(providerEvents.at(-1))))
+        if (memoryStep) write({ type: 'response.output_item.done', output_index: 1,
+          item: { type: 'function_call', id: 'fc_memory', call_id: 'call_memory', name: 'rememberTurn', arguments: '{}', status: 'completed' } })
+        write(providerEvents.at(-1))
         controller.close()
       }
       providerStarted?.()
@@ -134,7 +144,9 @@ test('saved chat streams before saving and withholds document-backed text until 
   const send = () => app.request('/agents/agent-1/chat', {
     method: 'POST', headers: { 'X-Hub-User': 'user-1' },
     body: JSON.stringify({ stream: true, history, messages: [{ role: 'user', content: 'Hello' }] }),
-  }, { OPENAI_API_KEY: 'test', LLM_MODEL: 'gpt-test' })
+  }, { OPENAI_API_KEY: 'test', LLM_MODEL: 'gpt-test', KNOWLEDGE_WORKER: {
+    idFromName: () => 'memory', get: () => ({ fetch: async () => new Response(null, { status: 204 }) }),
+  } })
 
   try {
     const response = await send()
@@ -155,6 +167,22 @@ test('saved chat streams before saving and withholds document-backed text until 
     expect((await reader.read()).done).toBe(true)
     expect(await (await send()).json()).toMatchObject(terminal)
     expect(mockedFetch).toHaveBeenCalledTimes(2)
+
+    history.id = crypto.randomUUID()
+    saved = undefined
+    memoryEnabled = true
+    streamMemoryStep = true
+    const multiStepReader = (await send()).body!.pipeThrough(new TextDecoderStream()).getReader()
+    expect((await multiStepReader.read()).value).toBe('{"delta":"Let me remember that."}\n')
+    finishProvider(true)
+    expect((await multiStepReader.read()).value).toBe('{"reset":true}\n')
+    expect((await multiStepReader.read()).value).toBe('{"delta":"Hello"}\n')
+    finishProvider(true)
+    const multiStepTurn = JSON.parse((await multiStepReader.read()).value!)
+    expect(multiStepTurn).toMatchObject({ turn: { ...history, reply: 'Hello' } })
+    expect(saved).toMatchObject({ claimToken: null, reply: 'Hello' })
+    expect((await multiStepReader.read()).done).toBe(true)
+    expect(await (await send()).json()).toMatchObject(multiStepTurn)
 
     history.id = crypto.randomUUID()
     saved = undefined

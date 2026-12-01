@@ -57,7 +57,7 @@ export async function fetchHubUnread([url, userId]: ReturnType<typeof hubUnreadK
   return response.json();
 }
 
-export async function readHubReply(response: Response, turnId: string, onDelta: (delta: string) => void): Promise<HubTurn> {
+export async function readHubReply(response: Response, turnId: string, onPartialReply: (text: string) => void): Promise<HubTurn> {
   const failure = "The agent could not complete this response. Please try again.";
   if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
     const result = await response.json().catch(() => null);
@@ -68,20 +68,22 @@ export async function readHubReply(response: Response, turnId: string, onDelta: 
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  let partialReply = "";
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) throw new Error(failure);
       const lines = (buffer + value).split("\n");
       buffer = lines.pop()!;
-      let delta = "";
+      const previousReply = partialReply;
       for (const line of lines) {
         const event = JSON.parse(line);
         if (typeof event.error === "string") throw new Error(event.error);
         if (event.turn?.id === turnId) return event.turn;
-        if (typeof event.delta === "string") delta += event.delta;
+        if (event.reset === true) partialReply = "";
+        if (typeof event.delta === "string") partialReply += event.delta;
       }
-      if (delta) onDelta(delta);
+      if (partialReply !== previousReply) onPartialReply(partialReply);
     }
   } finally {
     void reader.cancel().catch(() => {});

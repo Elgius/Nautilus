@@ -11,7 +11,7 @@ const { createRoot } = await import('react-dom/client');
 const { SWRConfig } = await import('swr');
 const requests: { path: string; body?: Record<string, unknown> }[] = [];
 let savedTurn: HubTurn | undefined;
-let writePrivateDelta: ((delta: string) => void) | undefined;
+let writePrivateEvent: ((event: { delta: string } | { reset: true }) => void) | undefined;
 let finishPrivateReply: ((ok: boolean) => void) | undefined;
 const originalFetch = globalThis.fetch;
 Object.defineProperty(globalThis, 'fetch', { configurable: true, value: async (url: string, init?: RequestInit) => {
@@ -28,7 +28,7 @@ Object.defineProperty(globalThis, 'fetch', { configurable: true, value: async (u
           controller.enqueue(bytes.subarray(0, 8));
           controller.enqueue(bytes.subarray(8));
         };
-        writePrivateDelta = (delta) => write({ delta });
+        writePrivateEvent = write;
         finishPrivateReply = (ok) => {
           if (ok) {
             savedTurn = { ...body.history, agentId: 'agent', prompt: body.messages.at(-1).content, reply: 'Private answer [Launch Plan](#source-plan)', createdAt: Date.now(),
@@ -70,7 +70,7 @@ try {
   await click('What can you help me with?');
   assert.equal(savedAvatarState(), 'thinking');
   const originalPrivateRequest = requests.filter(({ path }) => path.endsWith('/agents/agent/chat')).at(-1)!.body;
-  await act(async () => writePrivateDelta?.('Unfinished reply'));
+  await act(async () => writePrivateEvent?.({ delta: 'Unfinished reply' }));
   assert.match(savedChats.textContent!, /Unfinished reply/);
   assert.equal(savedAvatarState(), 'working');
   await act(async () => finishPrivateReply?.(false));
@@ -92,13 +92,38 @@ try {
   assert.deepEqual(requests.filter(({ path }) => path.endsWith('/agents/agent/chat')).at(-1)!.body, originalPrivateRequest);
   assert.equal(savedChats.querySelector('[role="alert"]'), null);
   assert.equal(savedAvatarState(), 'thinking');
-  await act(async () => writePrivateDelta?.('Private'));
-  assert.match(savedChats.querySelector('.hub-history')?.textContent ?? '', /Private/);
+  const history = savedChats.querySelector<HTMLElement>('.hub-history')!;
+  let scrollHeight = 1000;
+  Object.defineProperties(history, {
+    clientHeight: { value: 300 },
+    scrollHeight: { get: () => scrollHeight },
+  });
+  const scrollTo = (top: number) => {
+    history.scrollTop = top;
+    history.dispatchEvent(new Event('scroll'));
+  };
+  scrollTo(680);
+  await act(async () => writePrivateEvent?.({ delta: 'Let me remember that.' }));
+  assert.match(history.textContent ?? '', /Let me remember that/);
+  assert.equal(history.scrollTop, scrollHeight, 'Replies follow while near the bottom');
+
+  scrollTo(200);
+  await act(async () => writePrivateEvent?.({ reset: true }));
+  assert.doesNotMatch(history.textContent ?? '', /Let me remember that/);
+  await act(async () => writePrivateEvent?.({ delta: 'Private' }));
+  assert.match(history.textContent ?? '', /Private/);
   assert.doesNotMatch(savedChats.textContent!, /Private answer/);
-  await act(async () => writePrivateDelta?.(' answer'));
+  assert.equal(history.scrollTop, 200, 'New model steps keep the reader’s scroll position');
+
+  scrollTo(700);
+  scrollHeight = 1050;
+  await act(async () => writePrivateEvent?.({ delta: ' answer' }));
   assert.match(savedChats.textContent!, /Private answer/);
+  assert.equal(history.scrollTop, scrollHeight, 'Replies resume following after scrolling back');
   assert.equal(savedAvatarState(), 'working');
+  scrollTo(200);
   await act(async () => finishPrivateReply?.(true));
+  assert.equal(history.scrollTop, 200, 'Saving a reply preserves the reader’s position');
   assert.equal(savedAvatarState(), 'done');
   assert.match(savedChats.textContent!, /Private answer/);
   assert.ok(savedChats.querySelector('button[aria-label="Citation 1: Launch Plan"]'), 'Private replies render saved-document citations');
@@ -109,7 +134,7 @@ try {
   assert.equal(host.querySelector('.hub-identity')?.children.length, 2, 'The chip contains only the portrait and name');
   assert.equal(host.querySelector('.hub-header [role="status"].sr-only')?.textContent, 'Completed');
   assert.equal(host.querySelector('.hub-identity [data-avatar-state]')?.getAttribute('data-avatar-state'), 'idle');
-  console.log('Agent Hub UI checks passed: direct entry, agent settings, retry, citations, and reopening saved chats.');
+  console.log('Agent Hub UI checks passed: direct entry, agent settings, retry, streamed replies, scroll position, citations, and reopening saved chats.');
 } finally {
   await act(async () => root.unmount());
   Object.defineProperty(globalThis, 'fetch', { configurable: true, value: originalFetch });

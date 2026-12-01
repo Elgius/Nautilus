@@ -118,12 +118,19 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
         try {
           const result = await agent.stream(await generationOptions(signal))
           let finishReason: string | undefined
+          let streamedStepText = false
           for await (const part of result.stream) {
             if (part.type === 'error' || part.type === 'abort') throw new Error(generationError)
             if (part.type === 'finish') finishReason = part.finishReason
+            // The saved reply contains only the final model step's text.
+            if (part.type === 'start-step' && streamedStepText) {
+              await output.writeln(JSON.stringify({ reset: true }))
+              streamedStepText = false
+            }
             // Keep document-backed text private until the final access check.
             if (part.type === 'text-delta' && part.text && !documentIds.size) {
               await output.writeln(JSON.stringify({ delta: part.text }))
+              streamedStepText = true
             }
           }
           signal.throwIfAborted()
