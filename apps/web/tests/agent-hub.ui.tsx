@@ -11,6 +11,7 @@ const { createRoot } = await import('react-dom/client');
 const { SWRConfig } = await import('swr');
 const requests: { path: string; body?: Record<string, unknown> }[] = [];
 let savedTurn: HubTurn | undefined;
+let writePrivateDelta: ((delta: string) => void) | undefined;
 let finishPrivateReply: ((ok: boolean) => void) | undefined;
 const originalFetch = globalThis.fetch;
 Object.defineProperty(globalThis, 'fetch', { configurable: true, value: async (url: string, init?: RequestInit) => {
@@ -19,12 +20,25 @@ Object.defineProperty(globalThis, 'fetch', { configurable: true, value: async (u
   if (path.endsWith('/agent-hub-history')) return Response.json({ summaries: savedTurn ? [{ id: savedTurn.conversationId, agentId: savedTurn.agentId, title: savedTurn.prompt, preview: savedTurn.reply, updatedAt: savedTurn.createdAt, lastId: savedTurn.id }] : [], next: null });
   if (savedTurn && path.endsWith('/agent-hub-history/' + savedTurn.conversationId)) return Response.json({ turns: [savedTurn] });
   if (path.endsWith('/agents/agent/chat')) {
-    const ok = await new Promise<boolean>((resolve) => { finishPrivateReply = resolve; });
-    if (!ok) return Response.json({ error: 'The agent could not complete this response. Please try again.' }, { status: 502 });
-    const history = body.history;
-    savedTurn = { ...history, agentId: 'agent', prompt: 'Private question', reply: 'Private answer [Launch Plan](#source-plan)', createdAt: Date.now(),
-      citations: [{ id: 'citation-1', number: 1, sourceId: 'plan', sourceType: 'document', title: 'Launch Plan', url: '/room-id=planning?document=plan', scope: 'ROOM', quote: 'Launch starts Friday.', locator: 'Planning · Document body', documentVersionId: 'version-1' }] };
-    return Response.json({ turn: savedTurn });
+    assert.equal(body.stream, true);
+    return new Response(new ReadableStream({
+      start(controller) {
+        const write = (event: unknown) => {
+          const bytes = new TextEncoder().encode(JSON.stringify(event) + '\n');
+          controller.enqueue(bytes.subarray(0, 8));
+          controller.enqueue(bytes.subarray(8));
+        };
+        writePrivateDelta = (delta) => write({ delta });
+        finishPrivateReply = (ok) => {
+          if (ok) {
+            savedTurn = { ...body.history, agentId: 'agent', prompt: body.messages.at(-1).content, reply: 'Private answer [Launch Plan](#source-plan)', createdAt: Date.now(),
+              citations: [{ id: 'citation-1', number: 1, sourceId: 'plan', sourceType: 'document', title: 'Launch Plan', url: '/room-id=planning?document=plan', scope: 'ROOM', quote: 'Launch starts Friday.', locator: 'Planning · Document body', documentVersionId: 'version-1' }] };
+            write({ turn: savedTurn });
+          } else write({ error: 'The agent could not complete this response. Please try again.' });
+          controller.close();
+        };
+      },
+    }), { headers: { 'Content-Type': 'application/x-ndjson' } });
   }
   throw new Error(`Unexpected request ${path}`);
 } });
@@ -56,7 +70,11 @@ try {
   await click('What can you help me with?');
   assert.equal(savedAvatarState(), 'thinking');
   const originalPrivateRequest = requests.filter(({ path }) => path.endsWith('/agents/agent/chat')).at(-1)!.body;
+  await act(async () => writePrivateDelta?.('Unfinished reply'));
+  assert.match(savedChats.textContent!, /Unfinished reply/);
+  assert.equal(savedAvatarState(), 'working');
   await act(async () => finishPrivateReply?.(false));
+  assert.doesNotMatch(savedChats.textContent!, /Unfinished reply/);
   assert.equal(savedAvatarState(), 'blocked');
   assert.match(savedChats.querySelector('[role="alert"]')?.textContent ?? '', /No reply received.*Your message is still in the composer/);
   const privateDraft = savedChats.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -74,6 +92,12 @@ try {
   assert.deepEqual(requests.filter(({ path }) => path.endsWith('/agents/agent/chat')).at(-1)!.body, originalPrivateRequest);
   assert.equal(savedChats.querySelector('[role="alert"]'), null);
   assert.equal(savedAvatarState(), 'thinking');
+  await act(async () => writePrivateDelta?.('Private'));
+  assert.match(savedChats.querySelector('.hub-history')?.textContent ?? '', /Private/);
+  assert.doesNotMatch(savedChats.textContent!, /Private answer/);
+  await act(async () => writePrivateDelta?.(' answer'));
+  assert.match(savedChats.textContent!, /Private answer/);
+  assert.equal(savedAvatarState(), 'working');
   await act(async () => finishPrivateReply?.(true));
   assert.equal(savedAvatarState(), 'done');
   assert.match(savedChats.textContent!, /Private answer/);
