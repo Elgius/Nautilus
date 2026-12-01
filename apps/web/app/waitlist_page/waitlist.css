@@ -1,43 +1,214 @@
-.prisma-hero {
+.waitlist-page {
+  --canvas: #050505;
+  --bright: #f3f2ee;
+  --muted: #bcbab4;
+  --border: #68665e;
+  --action: #dce7d8;
+
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 100svh;
+  background: var(--canvas);
+  color: var(--bright);
   color-scheme: dark;
-  background: var(--ink-surface);
 }
 
-.prisma-background {
-  background: url("/images/nautilus-floating-island.png") 60% center / cover;
-  filter: saturate(0.65);
+.waitlist-artwork {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  inline-size: min(66%, 90svh);
+  background:
+    linear-gradient(90deg, var(--canvas), transparent 39%),
+    url("/images/nautilus-waitlist-starfield.webp") 50% 88% / cover;
 }
 
-/* The workspace has unlayered h1 rules, which take priority over utilities. */
-.prisma-hero h1 {
-  max-width: none;
-  color: var(--ink-text);
-  font-size: 22vw;
+.waitlist-header,
+.waitlist-main {
+  inline-size: 100%;
+  max-inline-size: 100rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.5rem, 6vw, 6rem);
+}
+
+.waitlist-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+  padding-block: clamp(1rem, 3.4vh, 2.25rem);
+}
+
+.waitlist-wordmark,
+.waitlist-sign-in {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+}
+
+.waitlist-wordmark {
+  color: var(--bright);
+  font-size: 1.5rem;
+  font-weight: 620;
+  letter-spacing: -0.075em;
+}
+
+.waitlist-sign-in {
+  color: var(--muted);
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 0.85;
-  letter-spacing: -0.07em;
 }
 
-@media (min-width: 640px) {
-  .prisma-hero h1 { font-size: 22vw; }
+.waitlist-sign-in:hover {
+  color: var(--bright);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
 }
 
-@media (min-width: 768px) {
-  .prisma-hero h1 { font-size: 22vw; }
+.waitlist-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  padding-block: clamp(2.75rem, 8vh, 6rem) clamp(4.5rem, 14vh, 10rem);
 }
 
-@media (min-width: 1024px) {
-  .prisma-hero h1 { font-size: 15vw; }
+.waitlist-copy {
+  inline-size: min(100%, 40rem);
 }
 
-@media (min-width: 1280px) {
-  .prisma-hero h1 { font-size: 15vw; }
+.waitlist-copy .waitlist-title {
+  max-inline-size: none;
+  margin: 0;
+  color: var(--bright);
+  font-size: clamp(3.375rem, 5.8vw, 6.25rem);
+  font-weight: 510;
+  line-height: 0.99;
+  letter-spacing: -0.076em;
 }
 
-@media (min-width: 1536px) {
-  .prisma-hero h1 { font-size: 15vw; }
+.waitlist-title span {
+  display: block;
 }
 
-.prisma-hero .prisma-noise {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23noise)' opacity='.35' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+.waitlist-description {
+  max-inline-size: 36ch;
+  margin-block: clamp(1.25rem, 3vh, 1.75rem) 0;
+  color: var(--muted);
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.6;
+}
+
+.waitlist-signup {
+  max-inline-size: 27rem;
+  min-block-size: 6rem;
+  margin-block-start: clamp(1.85rem, 4.5vh, 2.75rem);
+}
+
+.waitlist-signup label {
+  display: block;
+  margin-block-end: 0.55rem;
+  color: var(--bright);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.waitlist-fields {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.waitlist-fields input,
+.waitlist-fields button {
+  min-block-size: 3rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-size: 1rem;
+}
+
+.waitlist-fields input {
+  flex: 1;
+  inline-size: 100%;
+  min-inline-size: 0;
+  background: #111;
+  color: var(--bright);
+}
+
+.waitlist-fields input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.waitlist-fields button {
+  flex: none;
+  min-inline-size: 9.5rem;
+  border-color: transparent;
+  background: var(--action);
+  color: var(--canvas);
+  font-weight: 600;
+}
+
+.waitlist-fields button:hover {
+  background: var(--bright);
+}
+
+.waitlist-fields button:disabled {
+  cursor: wait;
+}
+
+.waitlist-page a:focus-visible,
+.waitlist-page button:focus-visible,
+.waitlist-page input:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+}
+
+.waitlist-confirmation,
+.waitlist-error {
+  color: var(--bright);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.waitlist-confirmation {
+  padding-block: 0.75rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.waitlist-error {
+  margin-block-start: 0.75rem;
+}
+
+@media (max-width: 55rem) {
+  .waitlist-artwork {
+    inset: auto 0 0;
+    inline-size: 100%;
+    block-size: clamp(17rem, 45svh, 30rem);
+    background:
+      linear-gradient(180deg, var(--canvas), transparent 31%),
+      url("/images/nautilus-waitlist-starfield.webp") 50% 91% / clamp(21rem, 100vw, 35rem) auto no-repeat;
+  }
+
+  .waitlist-main {
+    align-items: flex-start;
+    padding-block: clamp(1.75rem, 6svh, 3.25rem) clamp(16rem, 41svh, 28rem);
+  }
+
+  .waitlist-copy .waitlist-title {
+    font-size: clamp(2.8rem, 8.8vw, 5rem);
+  }
+}
+
+@media (max-width: 24rem) {
+  .waitlist-fields {
+    flex-wrap: wrap;
+  }
+
+  .waitlist-fields input,
+  .waitlist-fields button {
+    flex: 1 1 100%;
+  }
 }

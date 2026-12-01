@@ -13,6 +13,7 @@ import { cors } from 'hono/cors'
 import { HTTPException } from 'hono/http-exception'
 import { createMiddleware } from 'hono/factory'
 import { bodyLimit } from 'hono/body-limit'
+import { z } from 'zod'
 import { agentSelect, agentProfileData, parseAgentProfile } from './agents'
 import { hubHistory } from './hub-history'
 import { agentChat } from './agent-chat'
@@ -70,6 +71,17 @@ app.use('/api/*', async (c, next) => {
 })
 
 app.on(['GET', 'POST'], '/api/auth/*', (c) => c.get('auth').handler(c.req.raw))
+
+const waitlistInput = z.object({ email: z.string().trim().max(254).toLowerCase().pipe(z.email()) })
+
+app.post('/api/waitlist', bodyLimit({ maxSize: 1024 }), async (c) => {
+  if (c.req.header('Origin') !== c.env.WEB_ORIGIN) throw new HTTPException(403)
+  const input = waitlistInput.safeParse(await c.req.json().catch(() => null))
+  if (!input.success) throw new HTTPException(400, { message: 'Enter a valid email address.' })
+
+  await c.get('db').waitlistEntry.createMany({ data: [input.data], skipDuplicates: true })
+  return c.body(null, 204)
+})
 
 const authenticated = createMiddleware<AppEnv>(async (c, next) => {
   const session = await c.get('auth').api.getSession({ headers: c.req.raw.headers })

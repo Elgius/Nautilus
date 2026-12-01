@@ -15,6 +15,13 @@ datasource db {
   provider = "postgresql"
 }
 
+model WaitlistEntry {
+  email     String   @id
+  createdAt DateTime @default(now())
+
+  @@map("waitlist_entry")
+}
+
 model User {
   dreamerPresence DreamerPresence?
   agentMemories AgentMemory[]
