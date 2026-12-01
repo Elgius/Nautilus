@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { isTimeZone } from './day'
 import type { Database } from '../../db'
 import type { Prisma } from '../../generated/prisma/client'
 
 export const DREAMER_OFFLINE_MS = 30 * 60_000
 const LEASE_MS = 75_000
-export const presenceInput = z.strictObject({ tabId: z.uuid(), sequence: z.number().int().positive(), active: z.boolean() })
+export const presenceInput = z.strictObject({ tabId: z.uuid(), sequence: z.number().int().positive(), active: z.boolean(), timeZone: z.string().max(100).refine(isTimeZone).optional() })
 export type PresenceSignal = z.infer<typeof presenceInput>
 type Lease = { sequence: number; expires: number; retainUntil: number }
 type Presence = { tabs: unknown; offlineSince: Date; generation: number }
@@ -37,7 +38,7 @@ export async function recordPresence(db: Database, userId: string, signal: Prese
     const lastExpiry = Math.max(row?.offlineSince.getTime() ?? now, ...Object.values(previous).map((lease) => lease.expires))
     const offlineSince = new Date(liveBefore && !liveAfter ? now : Math.min(now, lastExpiry))
     const generation = (row?.generation ?? 0) + (signal.active ? 1 : 0)
-    const data = { tabs: retained, generation, offlineSince }
+    const data = { tabs: retained, generation, offlineSince, timeZone: signal.active && signal.timeZone ? signal.timeZone : row?.timeZone ?? 'UTC' }
     return tx.dreamerPresence.upsert({ where: { userId }, create: { userId, ...data }, update: data })
   })
 }

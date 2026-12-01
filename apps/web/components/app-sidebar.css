@@ -1,35 +1,11 @@
 .workspace-sidebar {
-  --sidebar: #e9edf8;
-  --sidebar-foreground: #26324d;
-  --sidebar-accent: #dbe4f8;
-  --sidebar-accent-foreground: #253779;
-  --sidebar-border: #ced7ea;
-  --sidebar-ring: #4059a4;
-  --sidebar-muted: #53617b;
-  --sidebar-marker: #4059a4;
-  --sidebar-unread: #744810;
-  --sidebar-unread-bg: #f9e2b8;
-  --sidebar-card: #f7f9ff;
+  --sidebar-muted: var(--muted-foreground);
+  --sidebar-marker: var(--primary);
+  --sidebar-unread: var(--status-review);
+  --sidebar-unread-bg: var(--status-review-surface);
+  --sidebar-card: var(--card);
   border-color: var(--sidebar-border);
   color: var(--sidebar-foreground);
-}
-
-.dark .workspace-sidebar {
-  --sidebar: #121a2e;
-  --sidebar-foreground: #e3eaff;
-  --sidebar-accent: #24345e;
-  --sidebar-accent-foreground: #f7f9ff;
-  --sidebar-border: #2b3858;
-  --sidebar-ring: #a9bdff;
-  --sidebar-muted: #aab8d7;
-  --sidebar-marker: #a9bdff;
-  --sidebar-unread: #ffe0a7;
-  --sidebar-unread-bg: #4f381d;
-  --sidebar-card: #192440;
-}
-
-.workspace-sidebar[data-mobile="true"] {
-  font-family: var(--font-inter), var(--font-sans);
 }
 
 .workspace-sidebar .workspace-sidebar-header {
@@ -226,7 +202,7 @@
   padding: 0;
   border: 1px solid var(--sidebar);
   border-radius: 50%;
-  background: #dda253;
+  background: var(--sidebar-unread);
   color: transparent;
 }
 

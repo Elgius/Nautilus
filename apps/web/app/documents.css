@@ -135,7 +135,7 @@
 }
 .document-card:hover {
   border-color: var(--ring);
-  box-shadow: 0 4px 12px #00000006;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-color) 4%, transparent);
 }
 .document-thumbnail {
   position: relative;
@@ -158,7 +158,7 @@
   border: 1px solid var(--border);
   border-radius: 4px 4px 0 0;
   transform: rotate(-3deg);
-  box-shadow: 0 3px 12px #00000005;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--shadow-color) 3%, transparent);
 }
 .document-thumbnail-research .document-mini-sheet {
   transform: rotate(3deg);

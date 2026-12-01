@@ -1,16 +1,17 @@
 .prisma-hero {
   color-scheme: dark;
-  background: #18241e;
+  background: var(--ink-surface);
 }
 
 .prisma-background {
   background: url("/images/nautilus-floating-island.png") 60% center / cover;
+  filter: saturate(0.65);
 }
 
 /* The workspace has unlayered h1 rules, which take priority over utilities. */
 .prisma-hero h1 {
   max-width: none;
-  color: #e1e0cc;
+  color: var(--ink-text);
   font-size: 22vw;
   font-weight: 500;
   line-height: 0.85;

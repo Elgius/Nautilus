@@ -1,9 +1,9 @@
 /* Components consume the shared light/dark tokens instead of fixed colors. */
 .workspace-shell {
-  --workspace-tint: color-mix(in srgb, var(--primary) 7%, var(--card));
+  --workspace-tint: var(--accent);
   --workspace-tint-border: color-mix(
     in srgb,
-    var(--primary) 17%,
+    var(--primary) 25%,
     var(--border)
   );
   --workspace-shadow: var(--shadow-offset-x) var(--shadow-offset-y)
@@ -11,7 +11,6 @@
     color-mix(in srgb, var(--shadow-color) 5%, transparent);
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), var(--font-sans);
 }
 .sidebar {
   background: var(--sidebar);

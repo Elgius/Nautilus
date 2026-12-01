@@ -28,6 +28,42 @@ export type OfficeEditorProps = {
 
 type EditorFactory = (container: HTMLDivElement) => ReturnType<typeof createUniver> & { streamCursor?: (cursor: StreamCursor | null) => void; observeSelection?: (notify: (selection: OfficeSelection) => void) => { dispose: () => void } };
 
+function applyEditorPalette(api: ReturnType<typeof createUniver>['univerAPI'], container: HTMLDivElement) {
+  const styles = getComputedStyle(container);
+  const color = (token: string) => styles.getPropertyValue(token).trim();
+  const theme = api.getCurrentTheme();
+  // Keep the editor on a paper surface so saved document and cell colors remain legible.
+  api.setTheme({
+    ...theme,
+    gray: {
+      0: color('--sheet'),
+      50: color('--graphite-50'),
+      100: color('--graphite-100'),
+      200: color('--graphite-200'),
+      300: color('--graphite-300'),
+      400: color('--graphite-400'),
+      500: color('--graphite-500'),
+      600: color('--graphite-600'),
+      700: color('--graphite-700'),
+      800: color('--graphite-800'),
+      900: color('--graphite-900'),
+      1000: color('--graphite-recess'),
+    },
+    primary: {
+      50: '#eff6f3',
+      100: '#dceee8',
+      200: color('--sea-glass-bright'),
+      300: color('--sea-glass-light'),
+      400: '#77a99b',
+      500: '#48796d',
+      600: color('--sea-glass-ink'),
+      700: color('--sea-glass-deep'),
+      800: '#193b35',
+      900: '#152e29',
+    },
+  });
+}
+
 export default function UniverEditorCore({ initialContent, onReady, onDirty, onError, onSuspend, onSelection, readOnly = false, createEditor }: OfficeEditorProps & { createEditor: EditorFactory }) {
   const container = useRef<HTMLDivElement>(null);
   const permission = useRef<((value: boolean) => Promise<void>) | null>(null);
@@ -50,6 +86,7 @@ export default function UniverEditorCore({ initialContent, onReady, onDirty, onE
     let previewing = false;
     let savedContent = initialContent;
     try {
+      applyEditorPalette(univerAPI, mount);
       if (initialContent.kind === 'DOCUMENT') univerAPI.createDocument(structuredClone(initialContent.snapshot));
       else univerAPI.createWorkbook(structuredClone(initialContent.snapshot));
       selectionSubscription = observeSelection?.((selection) => {

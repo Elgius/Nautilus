@@ -6,11 +6,15 @@
   min-height: 0;
   min-width: 0;
   width: 100%;
-  color: #1f2937;
-  background: #fff;
+  color: var(--ink-surface);
+  background: var(--sheet);
   color-scheme: light;
 }
 .nautilus-office-editor [contenteditable] { outline: none; }
+
+/* Univer renders toolbar menus in portals outside the editor host. */
+html .univer-font-sans { font-family: var(--font-sans); }
+html .univer-font-mono { font-family: var(--font-mono); }
 
 .document-stream-overlay {
   position: absolute;
@@ -30,8 +34,8 @@
   max-width: 280px;
   padding: 3px 7px;
   border-radius: 4px 4px 4px 0;
-  background: var(--stream-cursor-color);
-  color: white;
+  background: color-mix(in srgb, var(--stream-cursor-color) 55%, var(--ink-surface));
+  color: var(--ink-text);
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;

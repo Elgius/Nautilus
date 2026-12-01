@@ -84,16 +84,16 @@ export const PrismaHero = () => {
   const reduceMotion = useReducedMotion();
 
   return (
-    <section className="prisma-hero min-h-svh w-full bg-black text-[#E1E0CC]">
+    <section className="prisma-hero min-h-svh w-full text-ink-text">
       <div className="relative min-h-svh w-full overflow-hidden rounded-2xl md:rounded-[2rem]">
         <div aria-hidden="true" className="prisma-background absolute inset-0" />
         <div aria-hidden="true" className="prisma-noise pointer-events-none absolute inset-0 opacity-70 mix-blend-overlay" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/60" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ink-surface/70 via-ink-surface/20 to-ink-surface/95" />
 
         <nav aria-label="Nautilus navigation" className="absolute top-0 left-1/2 z-20 max-w-full -translate-x-1/2">
-          <div className="flex items-center gap-3 rounded-b-2xl bg-black px-4 py-2 sm:gap-6 md:gap-12 md:rounded-b-3xl md:px-8 lg:gap-14">
+          <div className="flex items-center gap-3 rounded-b-2xl bg-ink-surface px-4 py-2 sm:gap-6 md:gap-12 md:rounded-b-3xl md:px-8 lg:gap-14">
             {navItems.map((item) => (
-              <a key={item} href="#" className="whitespace-nowrap text-[10px] text-[#E1E0CC]/80 transition-colors hover:text-[#E1E0CC] focus-visible:outline-2 focus-visible:outline-offset-4 sm:text-xs md:text-sm">
+              <a key={item} href="#" className="whitespace-nowrap text-[10px] text-ink-muted transition-colors hover:text-ink-text focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink-text sm:text-xs md:text-sm">
                 {item}
               </a>
             ))}
@@ -112,9 +112,9 @@ export const PrismaHero = () => {
                 initial={reduceMotion ? false : { y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ duration: 0.8, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                className="text-xs leading-[1.2] text-[#E1E0CC]/70 sm:text-sm md:text-base"
+                className="text-xs leading-[1.2] text-ink-text sm:text-sm md:text-base"
               >
-                <strong className="mb-3 block text-xl font-medium text-[#E1E0CC] md:text-2xl">Multiplayer documents management for businesses.</strong>
+                <strong className="mb-3 block text-xl font-medium text-ink-text md:text-2xl">Multiplayer documents management for businesses.</strong>
                 Bring your team, AI agents, and documents into one shared workspace. Create, organize, and move work forward together.
               </motion.p>
               <motion.button
@@ -122,11 +122,11 @@ export const PrismaHero = () => {
                 initial={reduceMotion ? false : { y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ duration: 0.8, delay: 0.7, ease: [0.16, 1, 0.3, 1] }}
-                className="group inline-flex items-center gap-2 self-start rounded-full bg-[#E1E0CC] py-1 pr-1 pl-5 text-sm font-medium text-black transition-all hover:gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E1E0CC] sm:text-base"
+                className="group inline-flex items-center gap-2 self-start rounded-full bg-ink-text py-1 pr-1 pl-5 text-sm font-medium text-ink-surface transition-all hover:gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink-text sm:text-base"
               >
                 Join waitlst
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black transition-transform group-hover:scale-110 sm:h-10 sm:w-10">
-                  <ArrowRight aria-hidden="true" className="h-4 w-4 text-[#E1E0CC]" />
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ink-surface transition-transform group-hover:scale-110 sm:h-10 sm:w-10">
+                  <ArrowRight aria-hidden="true" className="h-4 w-4 text-ink-text" />
                 </span>
               </motion.button>
             </div>

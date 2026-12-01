@@ -82,9 +82,9 @@ try {
   assert.doesNotMatch(container.textContent!, /Use ISO dates/);
   assert.match(container.textContent!, /PRIVATE FINDING/);
   await click('Dreamer');
-  assert.match(container.textContent!, /Dreamer corrections/);
+  assert.match(container.textContent!, /Dreamer memory review/);
   assert.match(container.textContent!, /From now on, use DD\/MM\/YYYY/);
-  await click('Undo correction');
+  await click('Undo change');
   assert.match(container.textContent!, /Undone/);
   await click('Organization');
   assert.match(container.textContent!, /TEAM FINDING/);

@@ -1,97 +1,129 @@
 :root {
-  --card: #ffffff;
-  --ring: #324f9a;
-  --input: #ffffff;
-  --muted: #f5f5f5;
-  --accent: #19398d;
-  --border: #e3e3e3;
-  --radius: 0.5rem;
-  --chart-1: #0159b7;
-  --chart-2: #13c9aa;
-  --chart-3: #cf3fd9;
-  --chart-4: #8f3c1e;
-  --chart-5: #17ab92;
-  --popover: #ffffff;
-  --primary: #19398d;
-  --sidebar: #001b3c;
-  --spacing: 0.24rem;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-    "Courier New", monospace;
-  --font-sans: Inter, ui-sans-serif, sans-serif, system-ui;
-  --secondary: #0a0a0a;
-  --background: #f3f5fb;
-  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-  --foreground: #010101;
-  --destructive: #9b0033;
+  /* The Graphite Color Specimen ramp, from paper to ink. */
+  --graphite-50: #f8f7f4;
+  --graphite-100: #ecebe8;
+  --graphite-200: #d9d7d4;
+  --graphite-300: #bfbdbb;
+  --graphite-400: #a3a19f;
+  --graphite-500: #878683;
+  --graphite-600: #6d6c69;
+  --graphite-700: #535250;
+  --graphite-800: #3b3a38;
+  --graphite-900: #1f1e1c;
+
+  --sheet: #fffefa;
+  --graphite-recess: #181715;
+  --graphite-raised: #292825;
+  --sea-glass-ink: #26574f;
+  --sea-glass-deep: #1d4942;
+  --sea-glass-light: #a2cec3;
+  --sea-glass-bright: #b7dfd5;
+  --brass-ink: #80531e;
+  --brass-light: #e5bb7e;
+  --kelp-ink: #3e603d;
+  --kelp-light: #b5cda3;
+  --rust-ink: #933d34;
+  --rust-light: #f0aba0;
+  --slate-ink: #52546c;
+  --slate-light: #c5c5de;
+
+  /* Shared by the overview panel and the public, ink-backed surfaces. */
+  --ink-surface: var(--graphite-900);
+  --ink-raised: var(--graphite-raised);
+  --ink-text: var(--graphite-50);
+  --ink-muted: var(--graphite-300);
+  --ink-rule: var(--graphite-700);
+
+  --background: var(--graphite-50);
+  --foreground: var(--graphite-900);
+  --card: var(--sheet);
+  --popover: var(--card);
+  --border: var(--graphite-200);
+  --input: var(--graphite-500);
+  --input-surface: var(--card);
+  --muted: var(--graphite-100);
+  --muted-foreground: var(--graphite-700);
+  --primary: var(--sea-glass-ink);
+  --primary-foreground: var(--sheet);
+  --primary-hover: var(--sea-glass-deep);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent: color-mix(in srgb, var(--primary) 9%, var(--card));
+  --accent-foreground: var(--primary);
+  --ring: var(--primary);
+  --selection: color-mix(in srgb, var(--primary) 17%, var(--card));
+
+  --status-active: var(--primary);
+  --status-review: var(--brass-ink);
+  --status-success: var(--kelp-ink);
+  --destructive: var(--rust-ink);
+  --destructive-foreground: var(--sheet);
+  --status-review-surface: color-mix(in srgb, var(--status-review) 12%, var(--card));
+  --status-success-surface: color-mix(in srgb, var(--status-success) 12%, var(--card));
+  --status-error-surface: color-mix(in srgb, var(--destructive) 12%, var(--card));
+
+  --chart-1: var(--status-active);
+  --chart-2: var(--status-success);
+  --chart-3: var(--slate-ink);
+  --chart-4: var(--status-review);
+  --chart-5: var(--status-success);
+
+  --sidebar: var(--graphite-100);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--selection);
+  --sidebar-accent-foreground: var(--primary);
+  --sidebar-border: var(--border);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--ring);
+
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --shadow-color: var(--graphite-recess);
   --shadow-blur: 2px;
-  --shadow-color: #1a2137;
-  --sidebar-ring: #19398d;
   --shadow-spread: 0px;
-  --letter-spacing: 0em;
-  --shadow-opacity: 0.05;
-  --sidebar-accent: #19398d;
-  --sidebar-border: #d4d4d4;
-  --card-foreground: #010101;
   --shadow-offset-x: 0;
   --shadow-offset-y: 1px;
-  --sidebar-primary: #19398d;
-  --muted-foreground: #454545;
-  --accent-foreground: #ffffff;
-  --popover-foreground: #010101;
-  --primary-foreground: #f3f5f9;
-  --sidebar-foreground: #f4f5fc;
-  --secondary-foreground: #f5f7fb;
-  --destructive-foreground: #ffffff;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-primary-foreground: #ffffff;
+  --shadow-opacity: 0.05;
+  --radius: 0.5rem;
+  --spacing: 0.24rem;
+  --letter-spacing: 0em;
+  --font-sans: var(--font-geist, system-ui), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-geist-mono, ui-monospace), SFMono-Regular, Consolas,
+    monospace;
+
+  /* Geist UI scale from the specimen. Public display headings can exceed it. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-28: 1.75rem;
+  --text-3xl: 2rem;
+  --text-4xl: 2.25rem;
+  --text-40: 2.5rem;
+}
+
+html {
+  font-family: var(--font-sans);
 }
 
 .dark {
-  --card: #0a0a0a;
-  --ring: #6a8dd8;
-  --input: #121212;
-  --muted: #262626;
-  --accent: #404040;
-  --border: #282828;
-  --radius: 0.5rem;
-  --chart-1: #6a8dd8;
-  --chart-2: #2062ce;
-  --chart-3: #4c5f00;
-  --chart-4: #cc7455;
-  --chart-5: #4bb3a1;
-  --popover: #171717;
-  --primary: #6a8dd8;
-  --sidebar: #0a0a0a;
-  --spacing: 0.24rem;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-    "Courier New", monospace;
-  --font-sans: Inter, ui-sans-serif, sans-serif, system-ui;
-  --secondary: #171717;
-  --background: #050505;
-  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-  --foreground: #fafafa;
-  --destructive: #cd6e7b;
-  --shadow-blur: 2px;
-  --shadow-color: #000000;
-  --sidebar-ring: #6a8dd8;
-  --shadow-spread: 0px;
-  --letter-spacing: 0em;
-  --shadow-opacity: 0.05;
-  --sidebar-accent: #262626;
-  --sidebar-border: #282828;
-  --card-foreground: #fafafa;
-  --shadow-offset-x: 0;
-  --shadow-offset-y: 1px;
-  --sidebar-primary: #6a8dd8;
-  --muted-foreground: #a1a1a1;
-  --accent-foreground: #fafafa;
-  --popover-foreground: #fafafa;
-  --primary-foreground: #0a0a0a;
-  --sidebar-foreground: #fafafa;
-  --secondary-foreground: #fafafa;
-  --destructive-foreground: #fafafa;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-primary-foreground: #fafafa;
+  --background: var(--graphite-900);
+  --foreground: var(--graphite-50);
+  --card: var(--graphite-raised);
+  --popover: var(--graphite-800);
+  --border: var(--graphite-800);
+  --muted: var(--graphite-800);
+  --muted-foreground: var(--graphite-300);
+  --primary: var(--sea-glass-light);
+  --primary-foreground: var(--graphite-recess);
+  --primary-hover: var(--sea-glass-bright);
+  --status-review: var(--brass-light);
+  --status-success: var(--kelp-light);
+  --destructive: var(--rust-light);
+  --destructive-foreground: var(--graphite-recess);
+  --chart-3: var(--slate-light);
+  --sidebar: var(--graphite-recess);
 }

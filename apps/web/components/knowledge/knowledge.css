@@ -1,12 +1,12 @@
 .knowledge-library {
-  --knowledge-cover: #303c77;
-  --knowledge-ink: #212747;
-  --knowledge-muted: #555d78;
-  --knowledge-paper: #f6f7fc;
-  --knowledge-note: #e9ecf8;
-  --knowledge-rule: #d5daed;
-  --knowledge-white: #fff;
-  --knowledge-accent: #34468c;
+  --knowledge-cover: var(--ink-surface);
+  --knowledge-ink: var(--foreground);
+  --knowledge-muted: var(--muted-foreground);
+  --knowledge-paper: var(--background);
+  --knowledge-note: var(--accent);
+  --knowledge-rule: var(--border);
+  --knowledge-card: var(--card);
+  --knowledge-accent: var(--primary);
   --knowledge-inset: clamp(18px, 3vw, 42px);
 
   container: knowledge / inline-size;
@@ -17,24 +17,13 @@
   color: var(--knowledge-ink);
 }
 
-.dark .knowledge-library {
-  --knowledge-cover: #292f5b;
-  --knowledge-ink: #edf0fd;
-  --knowledge-muted: #b4bdd9;
-  --knowledge-paper: #171c30;
-  --knowledge-note: #212841;
-  --knowledge-rule: #3a4564;
-  --knowledge-white: #1c2238;
-  --knowledge-accent: #becbff;
-}
-
 .knowledge-header {
   display: grid;
   gap: clamp(28px, 4vw, 44px);
   padding: clamp(26px, 4vw, 53px) var(--knowledge-inset) 0;
   border-radius: 20px 20px 0 0;
   background: var(--knowledge-cover);
-  color: #fcfcff;
+  color: var(--ink-text);
 }
 
 .knowledge-intro {
@@ -46,29 +35,29 @@
 }
 
 .knowledge-intro h1 {
-  font-family: var(--font-serif);
-  font-size: clamp(2.9rem, 5.4vw, 5.1rem);
-  line-height: 0.98;
-  letter-spacing: -0.055em;
+  font-size: clamp(var(--text-3xl), 5.4vw, var(--text-40));
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
 }
 
 .knowledge-intro p {
   max-width: 50ch;
   margin-top: 14px;
-  color: #e0e5fa;
+  color: var(--ink-muted);
   font-size: clamp(0.875rem, 1.4vw, 1rem);
   line-height: 1.6;
 }
 
 .knowledge-intro .knowledge-create {
   min-height: 38px;
-  border-color: #a1abd0;
+  border-color: var(--graphite-500);
   background: transparent;
   color: inherit;
 }
 
 .knowledge-intro .knowledge-create:hover {
-  background: #ffffff1f;
+  background: color-mix(in srgb, var(--ink-text) 12%, transparent);
 }
 
 .knowledge-scope {
@@ -82,15 +71,15 @@
   gap: 8px;
   padding-inline: clamp(10px, 2vw, 23px);
   border-radius: 12px 12px 0 0;
-  background: #46548f;
-  color: #fff;
+  background: var(--ink-raised);
+  color: var(--ink-text);
   font-size: 0.875rem;
   transition: none;
 }
 
 .knowledge-scope button:hover {
-  background: #52619e;
-  color: #fff;
+  background: var(--graphite-800);
+  color: var(--ink-text);
 }
 
 .knowledge-scope button[aria-pressed="true"] {
@@ -153,7 +142,7 @@
 }
 
 .knowledge-section-title h2, .knowledge-memory h2 {
-  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  font-size: clamp(var(--text-xl), 2vw, var(--text-2xl));
   font-weight: 620;
   line-height: 1.25;
   letter-spacing: -0.04em;
@@ -168,7 +157,7 @@
 .knowledge-library .knowledge-control {
   min-height: 36px;
   border-color: var(--knowledge-rule);
-  background: var(--knowledge-white);
+  background: var(--knowledge-card);
   color: var(--knowledge-ink);
 }
 
@@ -181,7 +170,7 @@
   overflow-wrap: anywhere;
   border: 1px solid var(--knowledge-rule);
   border-radius: 12px;
-  background: var(--knowledge-white);
+  background: var(--knowledge-card);
 }
 
 .knowledge-empty {
@@ -362,7 +351,7 @@
 
 .knowledge-memory-header .knowledge-emblem {
   margin-bottom: 3px;
-  background: var(--knowledge-white);
+  background: var(--knowledge-card);
 }
 
 .knowledge-memory-empty,
@@ -390,7 +379,7 @@
   padding: 12px;
   overflow-wrap: anywhere;
   border-radius: 8px;
-  background: var(--knowledge-white);
+  background: var(--knowledge-card);
 }
 
 .knowledge-memory-evidence {
@@ -403,7 +392,7 @@
 }
 
 .knowledge-header button:focus-visible {
-  outline-color: #fff;
+  outline-color: var(--ink-text);
   outline-offset: -4px;
 }
 

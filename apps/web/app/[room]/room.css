@@ -335,7 +335,7 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 4px;
-  box-shadow: 0 3px 12px #00000003;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--shadow-color) 2%, transparent);
   min-height: 850px;
 }
 .room-document-eyebrow {
@@ -425,7 +425,7 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
-  box-shadow: 0 4px 20px #0000000a;
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--shadow-color) 4%, transparent);
   font-size: 12px;
 }
 .room-toast button {
@@ -928,7 +928,7 @@
 .room-sheet-fx {
   font-style: italic;
   color: var(--muted-foreground);
-  font-family: var(--font-serif);
+  font-family: var(--font-mono);
 }
 .room-sheet-value-bar > input {
   flex: 1;
@@ -1261,9 +1261,9 @@
   border-radius: 6px;
   background: var(--background);
 }
-.room-connection-status[data-state="connected"] { color: #22c55e; }
-.room-connection-status[data-state="connecting"] { color: #eab308; }
-.room-connection-status[data-state="disconnected"] { color: #ef4444; }
+.room-connection-status[data-state="connected"] { color: var(--status-success); }
+.room-connection-status[data-state="connecting"] { color: var(--status-review); }
+.room-connection-status[data-state="disconnected"] { color: var(--destructive); }
 .room-connection-status:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* Unconfirmed messages keep a translucent fill until the server acknowledges them. */

@@ -1,10 +1,7 @@
 .overview-hero {
-  --panel: #253779;
-  --panel-ink: #f7f9ff;
-  --panel-muted: #c9d4f5;
-  --signal-review: #f7c67e;
-  --signal-working: #a9bdff;
-  --signal-ready: #8ddfc9;
+  --panel: var(--ink-surface);
+  --panel-ink: var(--ink-text);
+  --panel-muted: var(--ink-muted);
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   align-items: center;
@@ -12,16 +9,17 @@
   padding: clamp(24px, 4vw, 54px);
   background: var(--panel);
   color: var(--panel-ink);
+  border: 1px solid var(--ink-rule);
   border-radius: 20px 20px 6px 6px;
 }
 
 .overview-intro h1 {
   max-width: none;
   color: inherit;
-  font-size: clamp(2rem, 4.2vw, 4.5rem);
-  font-weight: 600;
+  font-size: clamp(var(--text-3xl), 4.2vw, var(--text-40));
+  font-weight: 700;
   line-height: 1.02;
-  letter-spacing: -0.065em;
+  letter-spacing: -0.045em;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -89,9 +87,9 @@
   gap: 12px;
 }
 
-.overview-status-row[data-tone="review"] { --signal: var(--signal-review); }
-.overview-status-row[data-tone="working"] { --signal: var(--signal-working); }
-.overview-status-row[data-tone="ready"] { --signal: var(--signal-ready); }
+.overview-status-row[data-tone="review"] { --signal: var(--brass-light); }
+.overview-status-row[data-tone="working"] { --signal: var(--sea-glass-light); }
+.overview-status-row[data-tone="ready"] { --signal: var(--kelp-light); }
 
 .overview-status-row dd {
   display: grid;
@@ -118,6 +116,7 @@
   color: var(--signal);
   font-size: 1rem;
   font-weight: 600;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
@@ -192,7 +191,7 @@
 
 .overview-rooms-heading h2 {
   color: var(--foreground);
-  font-size: clamp(1.375rem, 2.8vw, 1.875rem);
+  font-size: clamp(var(--text-xl), 2.8vw, var(--text-28));
   line-height: 1.2;
   font-weight: 600;
   letter-spacing: -0.04em;
@@ -264,17 +263,13 @@
 }
 
 .workspace-room-browser .room-status {
-  --room-signal: #4059a4;
+  --room-signal: var(--status-active);
   color: var(--room-signal);
   background: color-mix(in srgb, var(--room-signal) 11%, var(--card));
 }
 
-.workspace-room-browser .room-status.ready { --room-signal: #1c6b57; }
-.workspace-room-browser .room-status.needs-review { --room-signal: #884b15; }
-
-.dark .workspace-room-browser .room-status { --room-signal: #a9bdff; }
-.dark .workspace-room-browser .room-status.ready { --room-signal: #8ddfc9; }
-.dark .workspace-room-browser .room-status.needs-review { --room-signal: #f7c67e; }
+.workspace-room-browser .room-status.ready { --room-signal: var(--status-success); }
+.workspace-room-browser .room-status.needs-review { --room-signal: var(--status-review); }
 
 .workspace-room-browser .room-title {
   font-size: 1rem;

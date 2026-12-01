@@ -400,7 +400,7 @@
   padding: 44px 38px 32px;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  box-shadow: 0 24px 100px #0005;
+  box-shadow: 0 24px 100px color-mix(in srgb, var(--shadow-color) 33%, transparent);
 }
 .dark .create-agent-dialog { color-scheme: dark; }
 .create-agent-dialog > [data-slot="dialog-close"] {

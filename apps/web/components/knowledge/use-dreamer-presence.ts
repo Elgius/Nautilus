@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 export function useDreamerPresence(userId: string) {
   useEffect(() => {
     const tabId = crypto.randomUUID();
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     let sequence = 0;
     let active = false;
 
@@ -15,7 +16,7 @@ export function useDreamerPresence(userId: string) {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         keepalive: true,
-        body: JSON.stringify({ tabId, sequence: ++sequence, active }),
+        body: JSON.stringify({ tabId, sequence: ++sequence, active, timeZone }),
       }).catch(() => {});
     }
 

@@ -185,13 +185,12 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
       sourceTurnId: turn.turnId, sourceRoomId: room, sourceCompletedAt: new Date(now - 60_000),
     } })
     const correction = 'From now on, use DD/MM/YYYY.'
-    async function savedCorrectionChat() {
+    async function savedCorrectionChat(text = correction, finishedAt = new Date(Math.max(Date.now(), now + 100))) {
       const turnId = crypto.randomUUID()
-      const finishedAt = new Date(Math.max(Date.now(), now + 100))
       await client.agentActivityRun.create({ data: {
         ...identity, roomId: room, id: turnId, agentId: 'dream-test', agentName: 'Dreamer test',
-        title: correction, status: 'complete', source: 'manual', revision: 1,
-        instruction: correction, reply: 'Understood.', activities: [], commits: [], taskCommits: [],
+        title: text, status: 'complete', source: 'manual', revision: 1,
+        instruction: text, reply: 'Understood.', activities: [], commits: [], taskCommits: [],
         createdAt: finishedAt, updatedAt: finishedAt, finishedAt,
       } })
       return { ...identity, roomId: room, turnId }
@@ -201,13 +200,16 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
     async function expirePresence() {
       await client.dreamerPresence.update({ where: { userId: owner }, data: { tabs: {}, offlineSince: new Date(Date.now() - DREAMER_OFFLINE_MS - 1000) } })
     }
-    const propose = (quote: string, duringReview?: () => Promise<unknown>) => new MockLanguageModelV4({ doGenerate: async () => {
+    const propose = (quote: string, duringReview?: () => Promise<unknown>, kind: 'correct' | 'update' | 'add' = 'correct') => new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
+      const userInput = prompt.find((entry) => entry.role === 'user')
+      const input = JSON.parse(userInput?.content.find((entry) => entry.type === 'text')?.text ?? '{}')
+      const chat = input.chats.findLastIndex((entry: { text: string }) => entry.text.includes(quote))
       await duringReview?.()
       return {
         usage: { inputTokens: { total: 50, noCache: 50, cacheRead: undefined, cacheWrite: undefined },
           outputTokens: { total: 20, text: 20, reasoning: undefined } }, warnings: [],
         finishReason: { unified: 'stop', raw: undefined },
-        content: [{ type: 'text', text: JSON.stringify({ corrections: [{ memoryId: dreamMemory.id, quote }] }) }],
+        content: [{ type: 'text', text: JSON.stringify({ changes: [kind === 'add' ? { kind, key: 'dream-new-preference', chat, quote } : { kind, memoryId: dreamMemory.id, chat, quote }] }) }],
       }
     } })
     await expirePresence()
@@ -233,6 +235,38 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
     expect(await undoDreamerCorrection(db, identity, historyBeforeUndo[0].id)).toBe(true)
     expect((await listMemories(db, identity))[0]?.text).toBe('Use ISO dates.')
     expect(await processDreamerTurn(db, env, supported, () => { throw new Error('Dreamer reprocessed the same turn') })).toBe('complete')
+
+    const detail = 'From now on, use DD/MM/YYYY in invoices and reports.'
+    const addition = 'Always use plain-text headings in my reports.'
+    const otherDay = 'Yesterday-only content must stay outside this review.'
+    await savedCorrectionChat(otherDay, new Date(now - 86_400_000))
+    const later = new Date(Date.now() + 2000)
+    const updateTurn = await savedCorrectionChat(detail, later)
+    const addTurn = await savedCorrectionChat(addition, new Date(later.getTime() + 1))
+    const dailyModel = new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
+      const input = JSON.parse(prompt.find((entry) => entry.role === 'user')?.content.find((entry) => entry.type === 'text')?.text ?? '{}')
+      const indexOf = (text: string) => input.chats.findIndex((entry: { text: string }) => entry.text === text)
+      expect(indexOf(otherDay)).toBe(-1)
+      expect(indexOf(detail)).toBeGreaterThanOrEqual(0)
+      expect(indexOf(addition)).toBeGreaterThan(indexOf(detail))
+      expect(input.memories).toContainEqual(expect.objectContaining({ id: dreamMemory.id, updatedToday: true }))
+      return {
+        usage: { inputTokens: { total: 50, noCache: 50, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 20, text: 20, reasoning: undefined } }, warnings: [],
+        finishReason: { unified: 'stop', raw: undefined },
+        content: [{ type: 'text', text: JSON.stringify({ changes: [
+          { kind: 'update', memoryId: dreamMemory.id, chat: indexOf(detail), quote: detail },
+          { kind: 'add', key: 'plain-text-headings', chat: indexOf(addition), quote: addition },
+        ] }) }],
+      }
+    } })
+    expect(await processDreamerTurn(db, env, updateTurn, () => dailyModel)).toBe('complete')
+    expect((await listMemories(db, identity)).map((memory) => memory.text)).toEqual(expect.arrayContaining([detail, addition]))
+    expect(await processDreamerTurn(db, env, addTurn, () => { throw new Error('A reviewed daily batch ran twice') })).toBe('complete')
+    const additionHistory = (await dreamerHistory(db, identity)).find((item) => item.kind === 'add')
+    expect(additionHistory).toMatchObject({ quote: addition, canUndo: true })
+    expect(await undoDreamerCorrection(db, identity, additionHistory!.id)).toBe(true)
+    expect((await listMemories(db, identity)).map((memory) => memory.text)).not.toContain(addition)
 
     // Losing access also hides already-generated knowledge, including history.
     await client.roomMember.delete({ where: { roomId_organizationMemberId: { roomId: room, organizationMemberId: owner } } })

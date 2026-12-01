@@ -876,6 +876,7 @@ model AgentMemorySettings {
 }
 
 model DreamerPresence {
+  timeZone     String   @default("UTC")
   userId       String   @id
   generation   Int
   tabs         Json
@@ -894,6 +895,7 @@ model DreamerReview {
 }
 
 model DreamerCorrection {
+  kind                String   @default("correct")
   id                  String   @id @default(uuid())
   memoryId            String
   sourceTurnId        String

@@ -38,7 +38,7 @@ Use `bun run dev:web` or `bun run dev:server` to run either app separately.
 | `bun run deploy:server` | Deploy the API to Cloudflare |
 | `bun run cf-typegen` | Generate Cloudflare binding types |
 
-The frontend build downloads its Google font and requires network access.
+The frontend build downloads Geist and Geist Mono and requires network access.
 Worker deployment requires Cloudflare credentials.
 
 ## Workspace conventions
@@ -52,6 +52,49 @@ Worker deployment requires Cloudflare credentials.
 - Both apps extend `tsconfig.base.json` and retain their runtime-specific settings.
 - CI should run `bun install --frozen-lockfile`, `bun run lint`,
   `bun run typecheck`, and `bun run build` from the root.
+
+## Frontend design template
+
+Nautilus uses the Graphite Color Specimen palette and the Geist type system.
+Use the shared [theme tokens](apps/web/app/theme.css) when building workspace,
+public, account, or editor UI. The [root layout](apps/web/app/layout.tsx) loads
+both font families for all routes.
+
+### Graphite palette
+
+| Shade | Hex | Shade | Hex |
+| --- | --- | --- | --- |
+| 50 | `#F8F7F4` | 500 | `#878683` |
+| 100 | `#ECEBE8` | 600 | `#6D6C69` |
+| 200 | `#D9D7D4` | 700 | `#535250` |
+| 300 | `#BFBDBB` | 800 | `#3B3A38` |
+| 400 | `#A3A19F` | 900 | `#1F1E1C` |
+
+Graphite 50 is the light canvas and Graphite 900 is the dark canvas and the
+ink surface for high-contrast panels. Cards use paper (`#FFFEFA`) in light
+mode and raised graphite (`#292825`) in dark mode.
+
+| UI role | Light | Dark |
+| --- | --- | --- |
+| Sea glass for actions, focus, and active work | `#26574F` | `#A2CEC3` |
+| Brass for waiting or needs review | `#80531E` | `#E5BB7E` |
+| Kelp for ready or successful | `#3E603D` | `#B5CDA3` |
+| Rust for errors and destructive actions | `#933D34` | `#F0ABA0` |
+
+Use semantic tokens such as `--primary`, `--ring`, and `--status-review`
+in components. Pair status colors with visible labels and check their contrast
+against the actual background in both themes.
+
+### Geist typography
+
+Use variable **Geist** for interface copy and headings, starting at 400 for
+body copy and 700 for strong emphasis. Use **Geist Mono** for code, token
+names, plain-text previews, and numeric readouts.
+
+The shared UI scale is **12, 14, 16, 18, 20, 24, 28, 32, 36, and 40 px**,
+with 16 px as the body baseline. Public display headlines can scale above
+40 px. Apply the UI fonts to editor controls and preserve the formatting of
+authored documents and spreadsheet cells.
 
 ## Document editing modules
 

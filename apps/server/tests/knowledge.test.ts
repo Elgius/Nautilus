@@ -1,3 +1,4 @@
+import { dreamerDay } from '../src/knowledge/dreamer/day'
 import { expect, test, spyOn } from 'bun:test'
 import type { AppEnv } from '../src/index'
 import type { Database } from '../src/db'
@@ -104,4 +105,13 @@ test('knowledge routes reject invalid scopes, cursors, oversized payloads and ow
   expect((await app.request('/sources', { method: 'POST', body: 'not-json', headers: { 'Content-Type': 'application/json' } })).status).toBe(400)
   expect((await app.request('/sources', { method: 'POST', body: JSON.stringify({ scope: 'PERSONAL', roomId: crypto.randomUUID(), documentId: crypto.randomUUID(), ownerUserId: 'other' }), headers: { 'Content-Type': 'application/json' } })).status).toBe(400)
   expect((await app.request('/sources', { method: 'POST', body: 'x'.repeat(5000), headers: { 'Content-Type': 'application/json' } })).status).toBe(413)
+})
+
+test('Dreamer groups by local calendar day, including daylight-saving transitions', () => {
+  expect(dreamerDay(new Date('2026-11-30T21:30:00Z'), 'Indian/Maldives')).toEqual({
+    date: '2026-12-01', start: new Date('2026-11-30T19:00:00Z'), end: new Date('2026-12-01T19:00:00Z'),
+  })
+  expect(dreamerDay(new Date('2026-11-01T14:00:00Z'), 'America/New_York')).toEqual({
+    date: '2026-11-01', start: new Date('2026-11-01T04:00:00Z'), end: new Date('2026-11-02T05:00:00Z'),
+  })
 })

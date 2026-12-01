@@ -620,8 +620,9 @@ while source access remains valid. Model requests use `OPENAI_API_KEY` and
 Dreamer queues completed room chats and saved Agent Hub turns for review. A
 visible Nautilus tab renews its presence lease every 25 seconds. After the last
 tab closes or its lease expires, an alarm waits 30 minutes before reviewing
-queued chats. Dreamer checks the presence generation and source access in the
-transaction that applies a correction. Corrections use verbatim user evidence
+the day’s queued chats alongside current memories, with changes made that day
+identified in the review. Dreamer checks the presence generation and source access in the
+transaction that applies a correction. Additions, corrections, and updates use verbatim user evidence
 and can be inspected and undone under **Knowledge → Dreamer**.
 
 Tagged source processing uses a fixed, built-in agent. It receives only one authorized tagged source chunk per model
