@@ -57,6 +57,38 @@ export async function fetchHubUnread([url, userId]: ReturnType<typeof hubUnreadK
   return response.json();
 }
 
+export async function readHubReply(response: Response, turnId: string, onDelta: (delta: string) => void): Promise<HubTurn> {
+  const failure = "The agent could not complete this response. Please try again.";
+  if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+    const result = await response.json().catch(() => null);
+    if (response.ok && result?.turn?.id === turnId) return result.turn;
+    throw new Error(typeof result?.error === "string" ? result.error : failure);
+  }
+  if (!response.body) throw new Error(failure);
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error(failure);
+      const lines = (buffer + value).split("\n");
+      buffer = lines.pop()!;
+      let delta = "";
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (typeof event.error === "string") throw new Error(event.error);
+        if (event.turn?.id === turnId) return event.turn;
+        if (typeof event.delta === "string") delta += event.delta;
+      }
+      if (delta) onDelta(delta);
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export async function importHubHistory(url: string, userId: string, organizationId: string, signal: AbortSignal) {
   const prefix = historyPrefix(userId, organizationId);
   let legacy: HubTurn[] = [];

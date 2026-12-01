@@ -5,7 +5,7 @@ import { useSWRConfig } from "swr";
 import { ArrowUp, ArrowUpRight, Bot, CircleAlert, Ghost, Hash, MessageCircle, Plus, RotateCcw, Search, Settings2, X } from "lucide-react";
 import { Message as ChatMessage } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { hubFetch, hubHistoryPath, HubSessionChanged, hubUnreadKey, importHubHistory, type HubPage, type HubSummary, type HubTurn } from "@/lib/hub-history";
+import { hubFetch, hubHistoryPath, HubSessionChanged, hubUnreadKey, importHubHistory, readHubReply, type HubPage, type HubSummary, type HubTurn } from "@/lib/hub-history";
 import { AgentPortrait } from "./agent-portrait";
 import { useRunAvatarState } from "./use-run-avatar-state";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,8 @@ import { AgentReply } from "@/components/room/private-agent-conversation";
 import "./agent-hub.css";
 
 type Message = { role: "user" | "assistant"; content: string; citations?: HubTurn["citations"] };
-type Thread = { retry?: { prompt: string; id: string }; draft: string; pending: string; error: { detail: string; retryable: boolean } | null; completed?: boolean };
-const empty: Thread = { draft: "", pending: "", error: null };
+type Thread = { retry?: { prompt: string; id: string }; draft: string; pending: string; partialReply: string; error: { detail: string; retryable: boolean } | null; completed?: boolean };
+const empty: Thread = { draft: "", pending: "", partialReply: "", error: null };
 const genericReplyError = "The agent could not complete this response. Please try again.";
 
 type HubProps = {
@@ -67,11 +67,12 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
   const thread = threads[conversationId ?? agent?.id] ?? empty;
   const composerDisabled = !!thread.pending || !historyReady || !transcriptReady;
   const canRetry = thread.error?.retryable && thread.retry?.prompt === thread.draft.trim();
-  const runState = thread.pending ? 'thinking' : thread.error ? 'blocked' : thread.completed ? 'done' : 'idle';
+  const runState = thread.partialReply ? 'working' : thread.pending ? 'thinking' : thread.error ? 'blocked' : thread.completed ? 'done' : 'idle';
   const avatarState = useRunAvatarState(runState, conversationId ?? agent?.id);
-  const statusLabel = { thinking: 'Thinking…', blocked: 'Blocked', done: 'Completed', idle: turns.length ? 'Completed' : '' }[runState];
+  const statusLabel = { thinking: 'Thinking…', working: 'Writing reply…', blocked: 'Blocked', done: 'Completed', idle: turns.length ? 'Completed' : '' }[runState];
   const messages: Message[] = turns.flatMap((turn) => [{ role: "user", content: turn.prompt }, { role: "assistant", content: turn.reply, citations: turn.citations }]);
   if (thread.pending) messages.push({ role: "user", content: thread.pending });
+  if (thread.partialReply) messages.push({ role: "assistant", content: thread.partialReply });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -173,47 +174,48 @@ function HubWorkspace({ userId, organizationId, agents, rooms, onCreate, onEdit,
   }, []);
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [conversationId, messages.length, thread.pending]);
+  }, [conversationId, messages.length, thread.pending, thread.partialReply]);
 
   function update(id: string, change: Partial<Thread>) {
     setThreads((previous) => ({ ...previous, [id]: { ...(previous[id] ?? empty), ...change } }));
   }
   async function send(text: string) {
     const content = text.trim();
-    if (!agent || !content || !historyReady || !transcriptReady) return;
+    if (!agent || !content || !historyReady || !transcriptReady || thread.pending) return;
     const id = conversationId ?? crypto.randomUUID();
     if (requests.current.has(id)) return;
     setChoices((previous) => ({ ...previous, [agent.id]: id }));
     const controller = new AbortController();
     requests.current.set(id, controller);
     const turnId = thread.retry?.prompt === content ? thread.retry.id : crypto.randomUUID();
-    update(id, { draft: "", pending: content, error: null, completed: false });
+    update(id, { draft: "", pending: content, partialReply: "", error: null, completed: false });
     let retryable = true;
     try {
       const response = await hubFetch(`/api/organizations/${encodeURIComponent(organizationId)}/agents/${encodeURIComponent(agent.id)}/chat`, userId, {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
-        body: JSON.stringify({ messages: [{ role: "user", content }], history: { id: turnId, conversationId: id } }), signal: controller.signal,
+        body: JSON.stringify({ stream: true, messages: [{ role: "user", content }], history: { id: turnId, conversationId: id } }), signal: controller.signal,
       });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.turn?.id !== turnId) {
-        retryable = response.ok || response.status >= 500 || [408, 409, 429].includes(response.status);
-        throw new Error(typeof result?.error === "string" ? result.error : genericReplyError);
-      }
-      const turn: HubTurn = result.turn;
+      retryable = response.ok || response.status >= 500 || [408, 409, 429].includes(response.status);
+      let partialReply = "";
+      const turn = await readHubReply(response, turnId, (delta) => {
+        partialReply += delta;
+        if (!controller.signal.aborted) update(id, { partialReply });
+      });
+      if (controller.signal.aborted) return;
       setTranscript((current) => {
-        if (current && current.id !== id) return current;
-        const updated = (current?.turns ?? turns).filter((item) => item.id !== turn.id);
+        if (current && current.id !== id && current !== transcript) return current;
+        const updated = (current?.id === id ? current.turns : turns).filter((item) => item.id !== turn.id);
         return { id, lastId: turn.id, turns: [...updated, turn] };
       });
       setSummaries((previous) => [{ id, agentId: agent.id, title: summary?.title ?? content.slice(0, 160),
         preview: turn.reply.slice(0, 160), updatedAt: turn.createdAt, lastId: turn.id }, ...previous.filter((item) => item.id !== id)]);
-      update(id, { pending: "", retry: undefined, completed: true });
+      update(id, { pending: "", partialReply: "", retry: undefined, completed: true });
       refreshUnread();
     } catch (error) {
       if (error instanceof HubSessionChanged) { onSessionChanged(); return; }
       if (!controller.signal.aborted) {
         const detail = error instanceof Error ? error.message : "";
-        update(id, { retry: { prompt: content, id: turnId }, draft: text, pending: "",
+        update(id, { retry: { prompt: content, id: turnId }, draft: text, pending: "", partialReply: "",
           error: { detail: detail === genericReplyError ? "" : detail, retryable } });
       }
     } finally { requests.current.delete(id); }
