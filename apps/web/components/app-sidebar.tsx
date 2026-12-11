@@ -127,7 +127,7 @@ export function AppSidebar({
             title: label === "Agents" ? "Agent hub" : label,
             icon: <Icon />,
             isActive: view === label,
-            href: label === "Kanban" ? "/kanban" : label === "Calendar" ? "/calendar" : `/?view=${label}`,
+            href: label === "Kanban" ? "/kanban" : label === "Calendar" ? "/calendar" : `/workspace?view=${label}`,
             onClick: () => run(() => onNavigateLink?.()),
             onPrefetch: () => onPrefetch?.(label),
             unreadCount: label === "Agents" ? unreadAgentMessages : undefined,

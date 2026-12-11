@@ -13,7 +13,8 @@ Set `API_ORIGIN` in `apps/web/.env.local` to the Hono origin. It defaults to
 `http://localhost:8787` for local development. Production must use the deployed
 backend origin. Configure the backend `WEB_ORIGIN` with the exact web origin;
 `BETTER_AUTH_URL` is the backend's canonical auth URL. Both production URLs should
-use HTTPS. The frontend never needs database credentials or the auth secret.
+use HTTPS. Set the frontend build-time `SITE_URL` to the verified production web
+origin to publish the canonical homepage URL. The frontend never needs database credentials or the auth secret.
 
 | Route | Purpose |
 | --- | --- |
@@ -23,7 +24,9 @@ use HTTPS. The frontend never needs database credentials or the auth secret.
 | `/organizations` | Select/switch organisation; platform admins can create organisations |
 | `/forgot-password` | Request a reset link |
 | `/reset-password?token=...` | Set a new password from the emailed link |
-| `/`, `/dashboard`, `/room-id=...` | Server-checked session and active organisation required |
+| `/` | Public product homepage with sign-in and waitlist links |
+| `/landing_page` | Permanent redirect to the public homepage |
+| `/workspace`, `/dashboard`, `/calendar`, `/kanban`, `/room-id=...` | Server-checked session and active organisation required |
 
 Invited users register with their invited email, name and a password of at least
 12 characters. The invitation ID is sent in `X-Invitation-Id`. The verification

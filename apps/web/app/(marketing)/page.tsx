@@ -5,9 +5,12 @@ import { BrandMark } from "@/components/brand-mark";
 import { LandingMotion } from "./landing-motion";
 import "./landing.css";
 
+const siteUrl = process.env.SITE_URL;
+
 export const metadata: Metadata = {
   title: "Nautilus — Where teams and AI work together",
   description: "Bring your team, AI agents, conversations, and documents into one shared workspace. Keep project context close and move work forward with Nautilus.",
+  alternates: siteUrl ? { canonical: new URL("/", siteUrl).href } : undefined,
 };
 
 const features = [
@@ -27,7 +30,7 @@ export default function LandingPage() {
     <div className="lp">
       <a className="lp-skip" href="#main-content">Skip to content</a>
       <header className="lp-nav">
-        <Link href="/landing_page" className="lp-wordmark" aria-label="Nautilus home"><BrandMark />nautilus</Link>
+        <Link href="/" className="lp-wordmark" aria-label="Nautilus home"><BrandMark />nautilus</Link>
         <nav aria-label="Main navigation"><a href="#possibilities">Platform</a><a href="#use-cases">Use cases</a><a href="#how-it-works">How it works</a></nav>
         <Link className="lp-nav-cta" href="/login">Open workspace <MoveUpRight size={16} /></Link>
       </header>
@@ -51,9 +54,9 @@ export default function LandingPage() {
           <div><p className="lp-eyebrow">FROM CONTEXT TO COLLABORATION</p><h2 id="how-title">Start with a room.<br /><span>Build from there.</span></h2><p>A focused space for the project, the people, and the work ahead.</p><Link className="lp-text-link" href="/login">Open your workspace <ArrowRight size={17} /></Link></div>
           <ol className="lp-steps"><li><span>01</span><div><h3>Create a project room</h3><p>Give your work a name and a place for the team to come together.</p></div></li><li><span>02</span><div><h3>Bring your team and agents</h3><p>Add the people involved and agents with a clear role to play.</p></div></li><li><span>03</span><div><h3>Move the work forward</h3><p>Discuss ideas, work on saved documents, and give agents instructions from the room.</p></div></li></ol>
         </section>
-        <section className="lp-closing"><p className="lp-eyebrow">BRING IT ALL TOGETHER</p><h2>Your next project.<br /><span>Your team and AI, together.</span></h2><p>Give your work a shared home in Nautilus.</p><Link className="lp-button" href="/login">Open your workspace <ArrowRight size={18} /></Link><div className="lp-closing-orbit" aria-hidden="true" /></section>
+        <section className="lp-closing"><p className="lp-eyebrow">BRING IT ALL TOGETHER</p><h2>Your next project.<br /><span>Your team and AI, together.</span></h2><p>Give your work a shared home in Nautilus.</p><Link className="lp-button" href="/waitlist_page">Join the waitlist <ArrowRight size={18} /></Link><div className="lp-closing-orbit" aria-hidden="true" /></section>
       </main>
-      <footer className="lp-footer"><Link className="lp-wordmark" href="/landing_page"><BrandMark />nautilus</Link><p>People. Agents. Progress.</p><a href="#main-content">Back to top ↑</a></footer>
+      <footer className="lp-footer"><Link className="lp-wordmark" href="/"><BrandMark />nautilus</Link><p>People. Agents. Progress.</p><a href="#main-content">Back to top ↑</a></footer>
     </div>
   );
 }

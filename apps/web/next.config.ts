@@ -10,6 +10,17 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: "security",
   },
+  async redirects() {
+    return [
+      { source: "/landing_page", destination: "/", permanent: true },
+      {
+        source: "/",
+        has: [{ type: "query", key: "view", value: "Overview|Kanban|Calendar|Rooms|Agents|Documents|Knowledge|Activity|Settings" }],
+        destination: "/workspace",
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     // Keep browser cookies on the web origin; only the server knows the API host.
     const apiOrigin = process.env.API_ORIGIN || "http://localhost:8787";

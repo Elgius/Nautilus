@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { GlobalWindow as Window } from 'happy-dom';
 import type { HubTurn } from '../lib/hub-history';
-const dom = new Window({ url: 'http://localhost:3000/?view=Agents' });
+const dom = new Window({ url: 'http://localhost:3000/workspace?view=Agents' });
 for (const key of ['window', 'document', 'navigator', 'sessionStorage', 'Element', 'HTMLElement', 'HTMLButtonElement', 'HTMLTextAreaElement', 'HTMLInputElement', 'HTMLSelectElement', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'MutationObserver', 'ResizeObserver'] as const) {
   Object.defineProperty(globalThis, key, { configurable: true, value: key === 'window' ? dom : dom[key as keyof Window] });
 }

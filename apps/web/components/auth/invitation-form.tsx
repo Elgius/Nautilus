@@ -9,7 +9,7 @@ import {
   errorMessage,
   navigateWithFreshSession,
 } from "@/lib/auth-client";
-import { loginPath } from "@/lib/auth-routing";
+import { loginPath, WORKSPACE_PATH } from "@/lib/auth-routing";
 import { AuthShell, AuthLoading } from "./auth-shell";
 import { Button } from "@/components/ui/button";
 
@@ -144,7 +144,7 @@ function InvitationAcceptance({
       checkAuthResult(
         await authClient.organization.acceptInvitation({ invitationId }),
       );
-      navigateWithFreshSession("/");
+      navigateWithFreshSession(WORKSPACE_PATH);
     } catch (error) {
       setError(errorMessage(error));
       setPending(false);

@@ -15,23 +15,25 @@ describe("authentication navigation", () => {
       "/login",
       "/unknown",
     ]) {
-      assert.equal(safeReturnTo(path), "/", path);
+      assert.equal(safeReturnTo(path), "/workspace", path);
     }
   });
   it("preserves legitimate workspace and invitation destinations", () => {
+    assert.equal(safeReturnTo("/workspace?view=Agents"), "/workspace?view=Agents");
+    assert.equal(safeReturnTo("/?view=Agents"), "/workspace?view=Agents");
     assert.equal(safeReturnTo("/dashboard"), "/dashboard");
-    assert.equal(safeReturnTo("/room-id=launch"), "/room-id=launch");
+    assert.equal(safeReturnTo("/room-id=launch?document=brief"), "/room-id=launch?document=brief");
     assert.equal(
       safeReturnTo("/accept-invitation?invitationId=test"),
       "/accept-invitation?invitationId=test",
     );
-    assert.equal(safeReturnTo(null), "/");
+    assert.equal(safeReturnTo(null), "/workspace");
   });
   it("preserves planner destinations after login", () => {
     for (const path of ["/calendar", "/kanban"]) {
       assert.equal(safeReturnTo(path), path);
       assert.equal(safeReturnTo(`${path}?view=week`), `${path}?view=week`);
-      assert.equal(safeReturnTo(`${path}/unknown`), "/");
+      assert.equal(safeReturnTo(`${path}/unknown`), "/workspace");
     }
   });
   it("encodes invitation IDs without allowing additional query parameters", () => {
