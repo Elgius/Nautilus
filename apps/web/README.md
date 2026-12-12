@@ -9,7 +9,7 @@ The frontend uses the Better Auth React client and organisation plugin. Browser
 requests use the same-origin `/api/*` rewrite to the Hono backend, so HTTP-only
 session cookies stay on the web origin. No auth token is stored in browser storage.
 
-Set `API_ORIGIN` in `apps/web/.env.local` to the Hono origin. It defaults to
+Set `API_ORIGIN` in the repository root `.env` to the Hono origin. It defaults to
 `http://localhost:8787` for local development. Production must use the deployed
 backend origin. Configure the backend `WEB_ORIGIN` with the exact web origin;
 `BETTER_AUTH_URL` is the backend's canonical auth URL. Both production URLs should

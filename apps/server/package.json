@@ -2,7 +2,7 @@
   "name": "@nautilus/server",
   "type": "module",
   "scripts": {
-    "dev": "prisma migrate status && prisma generate && wrangler dev",
+    "dev": "prisma migrate status && prisma generate && wrangler dev --env-file ../../.env",
     "deploy": "wrangler deploy --minify",
     "cf-typegen": "wrangler types --env-interface CloudflareBindings",
     "build": "prisma generate && wrangler deploy --dry-run --outdir dist",
@@ -14,7 +14,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:bootstrap-admin": "bun scripts/bootstrap-admin.ts",
     "test": "bun test tests",
-    "test:room-attachments-live": "bun tests/room-attachments.live.ts",
+    "test:room-attachments-live": "bun --env-file=../../.env tests/room-attachments.live.ts",
     "test:knowledge-runtime": "node tests/knowledge.runtime.mjs",
     "test:room-socket": "node tests/room-chat.runtime.mjs"
   },

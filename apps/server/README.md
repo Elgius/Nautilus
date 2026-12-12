@@ -28,11 +28,10 @@ runs on http://localhost:3000 and the API on http://localhost:8787.
 
 ## Environment and migrations
 
-Copy `apps/server/.env.example` to `apps/server/.env`, preserving any existing
-values. The runtime uses pooled `DATABASE_URL`; Prisma migrations use direct
-`DATABASE_URL_UNPOOLED`. Prisma config explicitly loads this workspace's `.env`.
-Wrangler also loads `.env` for local bindings (do not maintain an overriding
-`.dev.vars` with different values). Real secrets and generated clients are ignored.
+Copy the repository root `.env.example` to `.env` if it does not already exist.
+The runtime uses pooled `DATABASE_URL` and Prisma migrations use direct
+`DATABASE_URL_UNPOOLED`. Prisma, local Wrangler dev, and maintenance scripts
+read the root `.env`. Real secrets and generated clients are ignored.
 
 ```sh
 bun install
@@ -558,7 +557,7 @@ This command is manual; no background schedule is installed. Room deletion is
 restricted while attachment records exist so cleanup keys cannot be lost.
 
 To verify against an **already running local API**, from the repository root run:
-`bun --env-file=apps/server/.env apps/server/tests/room-attachments.live.ts`.
+`bun --env-file=.env apps/server/tests/room-attachments.live.ts`.
 It creates isolated users/rooms and tests real Backblaze upload, signed download,
 deletion, and document saving. It removes its database fixtures and hides the
 temporary objects under the bucket's lifecycle policy. It starts no

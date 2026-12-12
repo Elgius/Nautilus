@@ -2,7 +2,7 @@ import { config } from 'dotenv'
 import { hashPassword } from 'better-auth/crypto'
 import { createDatabase } from './db'
 
-config({ path: new URL('../.env', import.meta.url).pathname, quiet: true })
+config({ path: new URL('../../../.env', import.meta.url).pathname, quiet: true })
 
 const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase()
 const password = process.env.BOOTSTRAP_ADMIN_PASSWORD
