@@ -10,6 +10,7 @@ import {
   signOut,
   navigateWithFreshSession,
 } from "@/lib/auth-client";
+import { WORKSPACE_PATH } from "@/lib/auth-routing";
 import { initials, type WorkspaceSession } from "@/lib/auth-types";
 import { AuthShell } from "./auth-shell";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ export function OrganizationPicker({
         await authClient.organization.setActive({ organizationId }),
       );
       // A full navigation discards the previous tenant's page and component state.
-      navigateWithFreshSession("/");
+      navigateWithFreshSession(WORKSPACE_PATH);
     } catch (error) {
       setError(errorMessage(error));
       setPending(null);

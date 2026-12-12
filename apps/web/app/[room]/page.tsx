@@ -11,8 +11,8 @@ import "./room.css";
 
 export const metadata = { title: "Room — Agents hub" };
 
-async function SavedRoom({ roomId, documentId }: { roomId: string; documentId?: string }) {
-  const sessionResult = await requireSession(`/room-id=${encodeURIComponent(roomId)}`);
+async function SavedRoom({ roomId, documentId, returnTo }: { roomId: string; documentId?: string; returnTo: string }) {
+  const sessionResult = await requireSession(returnTo);
   if (sessionResult.status === "unavailable") return <ApiUnavailable />;
   const session = sessionResult.data;
   if (!session.activeOrganization) return null;
@@ -23,7 +23,7 @@ async function SavedRoom({ roomId, documentId }: { roomId: string; documentId?: 
   if (result.status === "unavailable") return <ApiUnavailable />;
   if (result.status === "http-error") {
     if (result.code === 404) notFound();
-    if (result.code === 401) redirect(`/login?${new URLSearchParams({ next: `/room-id=${encodeURIComponent(roomId)}` })}`);
+    if (result.code === 401) redirect(`/login?${new URLSearchParams({ next: returnTo })}`);
     throw new Error("Couldn’t load this room. Please try again.");
   }
   const data = result.data;
@@ -41,11 +41,16 @@ async function RoomRoute({ params, searchParams }: { params: Promise<{ room: str
   if (!room.startsWith("room-id=") || room.length <= "room-id=".length) {
     notFound();
   }
-  const { document: documentId } = await searchParams;
+  const { document } = await searchParams;
+  const documentId = typeof document === "string" ? document : undefined;
   const roomId = room.slice("room-id=".length);
+  const roomPath = `/room-id=${encodeURIComponent(roomId)}`;
+  const returnTo = documentId === undefined
+    ? roomPath
+    : `${roomPath}?${new URLSearchParams({ document: documentId })}`;
   return (
-    <WorkspaceGate returnTo={`/room-id=${encodeURIComponent(roomId)}`}>
-      <SavedRoom roomId={roomId} documentId={typeof documentId === "string" ? documentId : undefined} />
+    <WorkspaceGate returnTo={returnTo}>
+      <SavedRoom roomId={roomId} documentId={documentId} returnTo={returnTo} />
     </WorkspaceGate>
   );
 }
