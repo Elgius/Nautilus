@@ -2,7 +2,7 @@ import { ApiUnavailable } from "@/components/auth/api-unavailable";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getWorkspaceSession } from "@/lib/auth-server";
-import { invitationPath, safeReturnTo } from "@/lib/auth-routing";
+import { invitationPath, postLoginPath } from "@/lib/auth-routing";
 import { LoginForm } from "@/components/auth/login-form";
 import { AuthLoading } from "@/components/auth/auth-shell";
 
@@ -23,9 +23,10 @@ async function LoginRoute({
     redirect(
       params.invitationId
         ? invitationPath(params.invitationId)
-        : session.activeOrganization
-          ? safeReturnTo(Array.isArray(params.next) ? params.next[0] : params.next)
-          : "/organizations",
+        : postLoginPath(
+            Array.isArray(params.next) ? params.next[0] : params.next,
+            !!session.activeOrganization,
+          ),
     );
   return <LoginForm />;
 }

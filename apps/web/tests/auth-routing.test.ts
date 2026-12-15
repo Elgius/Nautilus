@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { invitationPath, loginPath, safeReturnTo } from "../lib/auth-routing";
+import { invitationPath, loginPath, postLoginPath, safeReturnTo } from "../lib/auth-routing";
 import { canManageOrganization, initials } from "../lib/auth-types";
 
 describe("authentication navigation", () => {
@@ -28,6 +28,23 @@ describe("authentication navigation", () => {
       "/accept-invitation?invitationId=test",
     );
     assert.equal(safeReturnTo(null), "/workspace");
+  });
+  it("keeps document links through sign-in and organization selection", () => {
+    for (const next of ["/room-id=launch?document=brief", "/room-id=launch?document=a%26b%2Bc"]) {
+      assert.equal(postLoginPath(next, true), next);
+      const picker = new URL(postLoginPath(next, false), "https://nautilus.invalid");
+      assert.equal(picker.pathname, "/organizations");
+      assert.equal(safeReturnTo(picker.searchParams.get("next")), next);
+      // Reauthentication from the picker must not wrap it in a second picker.
+      assert.equal(postLoginPath(picker.pathname + picker.search, false), picker.pathname + picker.search);
+    }
+  });
+  it("defaults to the workspace for missing or unsafe picker destinations", () => {
+    for (const next of [null, "//external.example", "/login", "/api/auth/sign-out"]) {
+      assert.equal(postLoginPath(next, false), "/organizations");
+      assert.equal(postLoginPath(next, true), "/workspace");
+      assert.equal(safeReturnTo(next), "/workspace");
+    }
   });
   it("preserves planner destinations after login", () => {
     for (const path of ["/calendar", "/kanban"]) {

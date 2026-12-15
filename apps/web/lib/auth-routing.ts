@@ -31,6 +31,15 @@ export function safeReturnTo(value: string | null | undefined) {
   }
 }
 
+export function postLoginPath(next: string | null | undefined, hasActiveOrganization: boolean) {
+  const destination = safeReturnTo(next);
+  if (hasActiveOrganization || destination.split("?")[0] === "/organizations")
+    return destination;
+  return destination === WORKSPACE_PATH
+    ? "/organizations"
+    : `/organizations?${new URLSearchParams({ next: destination })}`;
+}
+
 export function invitationPath(id: string) {
   return `/accept-invitation?${new URLSearchParams({ invitationId: id })}`;
 }

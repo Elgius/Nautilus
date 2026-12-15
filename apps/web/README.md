@@ -69,7 +69,7 @@ existing development processes on ports 3000 and 8787.
 
 ## Workspace navigation
 
-The `(workspace)` route-group layout owns the authenticated shell for `/`,
+The `(workspace)` route-group layout owns the authenticated shell for `/workspace`,
 `/dashboard`, `/kanban`, and `/calendar`. Sidebar navigation keeps its header,
 sidebar, session provider, and view state mounted. The existing `?view=` links
 continue to select workspace panels. Room and authentication routes retain their

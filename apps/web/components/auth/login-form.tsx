@@ -11,7 +11,7 @@ import {
   getWorkspaceSession,
   navigateWithFreshSession,
 } from "@/lib/auth-client";
-import { invitationPath, safeReturnTo } from "@/lib/auth-routing";
+import { invitationPath, postLoginPath } from "@/lib/auth-routing";
 import { AuthShell } from "./auth-shell";
 import { Button } from "@/components/ui/button";
 
@@ -39,9 +39,7 @@ export function LoginForm() {
       navigateWithFreshSession(
         invitationId
           ? invitationPath(invitationId)
-          : session.activeOrganization
-            ? safeReturnTo(params.get("next"))
-            : "/organizations",
+          : postLoginPath(params.get("next"), !!session.activeOrganization),
       );
     } catch (error) {
       setError(errorMessage(error));

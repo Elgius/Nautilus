@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
       { source: "/landing_page", destination: "/", permanent: true },
       {
         source: "/",
-        has: [{ type: "query", key: "view", value: "Overview|Kanban|Calendar|Rooms|Agents|Documents|Knowledge|Activity|Settings" }],
+        has: [{ type: "query", key: "view", value: "(?:Overview|Kanban|Calendar|Rooms|Agents|Documents|Knowledge|Activity|Settings)" }],
         destination: "/workspace",
         permanent: true,
       },
