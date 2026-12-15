@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { GlobalWindow as Window } from 'happy-dom';
 import type { ActivityRun } from '../../../shared/agent-activity';
-const dom = new Window({ url: 'http://localhost:3000/?view=Activity' });
+const dom = new Window({ url: 'http://localhost:3000/workspace?view=Activity' });
 for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'MutationObserver', 'Event', 'KeyboardEvent', 'MouseEvent', 'ResizeObserver'] as const) Object.defineProperty(globalThis, key, { configurable: true, value: key === 'window' ? dom : dom[key as keyof Window] });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, getComputedStyle: dom.getComputedStyle.bind(dom), requestAnimationFrame: dom.requestAnimationFrame.bind(dom), cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom) });
 const { act, createElement: h } = await import('react');

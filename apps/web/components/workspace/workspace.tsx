@@ -178,7 +178,7 @@ export function Workspace({ children }: { children?: ReactNode }) {
         .includes(search.toLowerCase()),
   );
   function navigate(next: View) {
-    router.push(next === "Kanban" ? "/kanban" : next === "Calendar" ? "/calendar" : `/?view=${next}`);
+    router.push(next === "Kanban" ? "/kanban" : next === "Calendar" ? "/calendar" : `/workspace?view=${next}`);
     setSearch("");
   }
   function openCreateRoom() {
@@ -388,7 +388,7 @@ export function Workspace({ children }: { children?: ReactNode }) {
                   {view === "Overview" && (
                     <div className="overview-rooms-heading">
                       <h2 id="overview-rooms-title">Your rooms</h2>
-                      <Link href="/?view=Rooms" onNavigate={() => setSearch("")}>
+                      <Link href="/workspace?view=Rooms" onNavigate={() => setSearch("")}>
                         View all rooms <ChevronRight size={15} aria-hidden="true" />
                       </Link>
                     </div>

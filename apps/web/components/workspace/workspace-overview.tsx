@@ -62,17 +62,17 @@ export function WorkspaceOverview({
         </div>
       </section>
       <nav className="overview-shortcuts" aria-label="Workspace shortcuts">
-        <Link href="/?view=Agents">
+        <Link href="/workspace?view=Agents">
           <Bot size={20} aria-hidden="true" />
           <span><strong>Agent hub</strong><small>{agents.length} total, {workingAgents} working</small></span>
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
-        <Link href="/?view=Documents">
+        <Link href="/workspace?view=Documents">
           <FileText size={20} aria-hidden="true" />
           <span><strong>Documents</strong><small>{documents} across your rooms</small></span>
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
-        <Link href="/?view=Activity">
+        <Link href="/workspace?view=Activity">
           <Activity size={20} aria-hidden="true" />
           <span><strong>Activity</strong><small>Agent request history</small></span>
           <ChevronRight size={16} aria-hidden="true" />

@@ -91,7 +91,7 @@ export function RoomWorkspace({ initialData, initialDocumentId }: { initialData:
   return <div className="room-workspace">
     <header className="room-topbar">
       <div className="room-topbar-main">
-      <div className="room-location"><Link href="/" className="room-back" aria-label="Back to workspace" onNavigate={(event) => {
+      <div className="room-location"><Link href="/workspace" className="room-back" aria-label="Back to workspace" onNavigate={(event) => {
         if (dirtyDocumentIds.size && !window.confirm('You have unsaved document changes. Leave this room and discard them?')) event.preventDefault();
       }}><ArrowLeft size={17} /></Link><BrandMark className="size-7" />
         <div className="room-identity"><h1>{room.name}</h1><span className="room-workspace-label">{session.activeOrganization?.name}</span></div>

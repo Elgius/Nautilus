@@ -13,7 +13,7 @@ export default function WaitlistPage() {
     <div className="waitlist-page">
       <div className="waitlist-artwork" aria-hidden="true" />
       <header className="waitlist-header">
-        <Link href="/landing_page" className="waitlist-wordmark">nautilus</Link>
+        <Link href="/" className="waitlist-wordmark">nautilus</Link>
         <Link href="/login" className="waitlist-sign-in">Sign in</Link>
       </header>
       <main className="waitlist-main">
