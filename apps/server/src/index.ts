@@ -1,3 +1,4 @@
+import { googleDrive } from './google-drive'
 import { agentHub } from './agent-hub/routes'
 import { personalAgentScope } from './personal-agents'
 import { agentActivity } from './agent-activity'
@@ -89,6 +90,9 @@ const authenticated = createMiddleware<AppEnv>(async (c, next) => {
   c.set('session', session)
   await next()
 })
+
+app.use('/api/google/*', authenticated)
+app.route('/api/google', googleDrive)
 
 const platformAdmin = createMiddleware<AppEnv>(async (c, next) => {
   const user = await c.get('db').user.findUnique({

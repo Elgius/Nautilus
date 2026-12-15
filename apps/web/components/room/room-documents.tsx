@@ -1,5 +1,7 @@
 "use client";
 
+import { GoogleDrive, DrivePreview } from '@/components/google-drive';
+import type { DriveFile } from '@/lib/google-picker';
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type Dispatch } from 'react';
 import { KnowledgeSourceTag } from '@/components/knowledge/source-tag';
@@ -49,6 +51,8 @@ export function RoomDocuments({ dirtyDocumentIds, navigationContainer, actionsCo
   const standaloneWork = useRoomWork(organizationId, roomId, !roomWork);
   const work = roomWork ?? standaloneWork;
   const { files: localFiles, selectedId, uploadOpen, error: uploadError } = fileState;
+  const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
+  const selectedDrive = driveFiles.find(file => file.id === selectedId);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [fileSearch, setFileSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
@@ -128,7 +132,7 @@ export function RoomDocuments({ dirtyDocumentIds, navigationContainer, actionsCo
     } catch (error) { setError(errorMessage(error)); }
     finally { setCreating(false); }
   }
-  const files = [...documents.map((document) => ({ id: document.id, title: document.title, kind: document.kind, local: false })), ...attachments.map((attachment) => ({ id: attachment.id, title: attachment.filename, kind: attachment.filename, local: false })), ...localFiles.map((entry) => ({ id: entry.id, title: entry.file.name, kind: entry.file.name, local: true }))];
+  const files = [...driveFiles.map(file => ({ id: file.id, title: file.title, kind: file.mimeType, local: false })), ...documents.map((document) => ({ id: document.id, title: document.title, kind: document.kind, local: false })), ...attachments.map((attachment) => ({ id: attachment.id, title: attachment.filename, kind: attachment.filename, local: false })), ...localFiles.map((entry) => ({ id: entry.id, title: entry.file.name, kind: entry.file.name, local: true }))];
   function closeTab(id: string) {
     dispatchFiles({ type: 'close', id });
     // Restore focus after the close control itself is removed.
@@ -158,13 +162,23 @@ export function RoomDocuments({ dirtyDocumentIds, navigationContainer, actionsCo
       <Button type="button" variant="ghost" size="sm" aria-label="Browse room files" onClick={() => { setFileSearch(''); setLibraryOpen(true); void refreshAttachments().catch((error) => setAttachmentError(errorMessage(error))); }}><FolderOpen size={15} /><span className="room-nav-button-label">Files</span></Button>
       <Button type="button" variant="ghost" size="sm" disabled={work.readOnly} onClick={() => { setError(''); setCreateOpen(true); }}><Plus size={14} />New</Button>
       <Button type="button" variant="ghost" size="sm" aria-label="Upload files" onClick={() => { dispatchFiles({ type: 'upload-dialog', open: true }); }} disabled={localFiles.length >= MAX_LOCAL_FILES}><Upload size={14} /><span className="room-nav-button-label">Upload files</span></Button>
+      <GoogleDrive room={{
+        onPick(file) {
+          setDriveFiles(previous => [...previous.filter(entry => entry.id !== file.id), file]);
+          onSelect(file.id);
+        },
+        onDisconnect() {
+          for (const file of driveFiles) dispatchFiles({ type: 'close', id: file.id });
+          setDriveFiles([]);
+        },
+      }} />
     </>, navigationContainer)}
     <Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
       <DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Room files</DialogTitle><DialogDescription>Open a file in a tab. Closing a tab keeps its file here.</DialogDescription></DialogHeader>
         <Input aria-label="Search room files" placeholder="Search files…" value={fileSearch} onChange={(event) => setFileSearch(event.target.value)} />
         <div className="room-file-library">
           {files.filter((file) => file.title.toLowerCase().includes(fileSearch.toLowerCase())).map((file) => <Button key={file.id} variant="ghost" className="room-library-file" onClick={() => { onSelect(file.id); setLibraryOpen(false); }}>
-            <RoomFileIcon kind={file.kind} /><span className="truncate">{file.title}</span><span className="room-library-status">{file.local ? 'Local file' : dirtyDocumentIds.has(file.id) ? 'Unsaved changes' : attachments.some((attachment) => attachment.id === file.id) ? 'Saved file' : 'Room document'}</span>
+            <RoomFileIcon kind={file.kind} /><span className="truncate">{file.title}</span><span className="room-library-status">{file.id.startsWith('drive-') ? 'Drive · Only you' : file.local ? 'Local file' : dirtyDocumentIds.has(file.id) ? 'Unsaved changes' : attachments.some((attachment) => attachment.id === file.id) ? 'Saved file' : 'Room document'}</span>
           </Button>)}
           {!files.some((file) => file.title.toLowerCase().includes(fileSearch.toLowerCase())) && <p className="p-6 text-sm text-muted-foreground">{files.length ? 'No matching files.' : 'Create a document or upload files to get started.'}</p>}
         </div>
@@ -214,7 +228,8 @@ export function RoomDocuments({ dirtyDocumentIds, navigationContainer, actionsCo
       <div key={entry.id} id={`file-panel-${entry.id}`} role="tabpanel" aria-labelledby={`file-tab-${entry.id}`} className="min-h-0 flex-1 flex-col" style={{ display: entry.id === selectedId ? 'flex' : 'none' }}>
         <LocalRoomFilePreview actionsContainer={actionsContainer} active={entry.id === selectedId} entry={entry} onSave={storageConfigured && !work.readOnly ? () => void saveLocalFile(entry.id) : undefined} saving={savingFiles.has(entry.id)} saved={!!savedFiles[entry.id]} onRemove={() => removeLocalFile(entry.id)} />
       </div>)}
-    {!selected && !selectedLocalFile && !selectedAttachment && <p className="p-6 text-sm text-muted-foreground">Choose a file from Files, create a document, or upload one to begin.</p>}
+    {selectedDrive && <DrivePreview file={selectedDrive} />}
+    {!selectedDrive && !selected && !selectedLocalFile && !selectedAttachment && <p className="p-6 text-sm text-muted-foreground">Choose a file from Files, create a document, or upload one to begin.</p>}
   </>;
 }
 

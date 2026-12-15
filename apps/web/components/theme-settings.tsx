@@ -54,9 +54,9 @@ const options = [
 export function ThemeSettings() {
   const theme = useSyncExternalStore(subscribe, getTheme, () => "system" as Theme);
   return (
-    <section className="settings-panel appearance-panel" aria-labelledby="appearance-heading">
+    <section className="settings-panel" aria-labelledby="appearance-heading">
       <h2 id="appearance-heading">Appearance</h2>
-      <p>Make this workspace feel like yours. Choose how Nautilus looks on this device.</p>
+      <p>Choose how Nautilus looks on this device. Changes apply immediately.</p>
       <fieldset className="theme-options">
         <legend className="sr-only">Color mode</legend>
         {options.map(({ value, label, description, Icon }) => (
@@ -71,7 +71,6 @@ export function ThemeSettings() {
           </label>
         ))}
       </fieldset>
-      <p className="text-xs">Changes apply immediately. Your preference is saved in this browser when storage is available.</p>
     </section>
   );
 }
