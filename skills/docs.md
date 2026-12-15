@@ -41,6 +41,28 @@ Every function takes `content`, a complete `{ format: 'univer', kind: 'DOCUMENT'
 snapshot }` value. Editing functions return a new content value; they do not save
 it. The original input is unchanged. A failed batch returns no partial result.
 
+## Designing a new document
+
+Use `createDocument` with separate paragraphs. Choose roles according to the
+content and let the server apply [the presets](../apps/server/src/documents/creation.ts).
+Respect the user's template and use `layout: 'plain'` for unformatted requests.
+
+| Role | Use | Default Arial style |
+| --- | --- | --- |
+| title | One descriptive visible title | 28 pt bold navy |
+| metadata | Optional known author, date or version | 10 pt slate |
+| lead | Optional opening takeaway or decision | 14 pt blue-gray |
+| heading | Main section | 18 pt bold teal, Heading 1 |
+| subheading | Subsection within a main section | 14 pt bold navy, Heading 2 |
+| body | Ordinary prose | 12 pt charcoal, 1.2 line spacing |
+
+Keep a short note simple. In a longer brief, state the recommendation up front,
+group evidence under specific headings and close with actionable next steps.
+Use paragraph spacing instead of blank lines and native tables for comparisons.
+Override individual style fields only as needed for the request or house style.
+After saving, re-read the text runs and paragraph styles to check hierarchy,
+spacing and contrast. Match surrounding styles when editing existing content.
+
 ## Functions
 
 | Function | Arguments after `content` | Result |

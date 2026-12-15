@@ -13,17 +13,19 @@ const fields = {
 }
 // Univer snapshot NamedStyleType values for Title, Heading 1, and Heading 2.
 const paragraphRoles = {
-  title: { namedStyleType: 2, fontSize: 26, spaceAbove: 0, spaceBelow: 12 },
-  heading: { namedStyleType: 4, fontSize: 18, spaceAbove: 12, spaceBelow: 6, outlineLevel: 0 },
-  subheading: { namedStyleType: 5, fontSize: 14, spaceAbove: 8, spaceBelow: 4, outlineLevel: 1 },
+  title: { namedStyleType: 2, fontSize: 28, color: '#142D45', bold: true, spaceAbove: 0, spaceBelow: 10 },
+  metadata: { fontSize: 10, color: '#526578', spaceAbove: 0, spaceBelow: 10 },
+  lead: { fontSize: 14, color: '#344F66', spaceAbove: 0, spaceBelow: 12 },
+  heading: { namedStyleType: 4, fontSize: 18, color: '#086561', bold: true, spaceAbove: 18, spaceBelow: 6, outlineLevel: 0 },
+  subheading: { namedStyleType: 5, fontSize: 14, color: '#142D45', bold: true, spaceAbove: 12, spaceBelow: 4, outlineLevel: 1 },
 } as const
 export const createDocumentInput = z.strictObject({ ...fields,
   layout: z.literal('plain').optional().describe('Use only when the user requests plain or unformatted content. Otherwise the server applies document layout defaults.'),
   paragraphs: z.array(z.strictObject({
     text: z.string().max(100_000).regex(/^[^\x00-\x08\x0a-\x1f]*$/),
-    role: z.enum(['title', 'heading', 'subheading', 'body']).optional()
-      .describe('Use title for the visible document title and heading or subheading for real sections. Use body for ordinary prose. An opening paragraph matching the file title is styled as a title by default.'),
-    style: style.optional(),
+    role: z.enum(['title', 'metadata', 'lead', 'heading', 'subheading', 'body']).optional()
+      .describe('Use title for the visible title, metadata for a short byline or date, lead for a concise opening takeaway, heading and subheading for nested sections, and body for prose. An opening paragraph matching the file title defaults to title.'),
+    style: style.extend({ fontFamily: z.string().trim().min(1).max(200).optional() }).optional(),
   })).min(1).max(1000),
 }).refine((input) => input.paragraphs.reduce((size, p) => size + p.text.length, 0) <= 100_000, 'Keep document text within 100,000 characters.')
 export const createSpreadsheetInput = z.strictObject({ ...fields,
@@ -58,8 +60,9 @@ export function parseCreation(input: DocumentCreation): DocumentCreation {
   if (new TextEncoder().encode(JSON.stringify(parsed)).byteLength > 120_000) throw new Error('Keep creation input within 120 KB.')
   return parsed
 }
-function textStyle(input: z.infer<typeof style> = {}) {
-  return { ...(input.bold === undefined ? {} : { bl: input.bold ? 1 : 0 }),
+function textStyle(input: z.infer<typeof style> & { fontFamily?: string } = {}) {
+  return { ...(input.fontFamily ? { ff: input.fontFamily } : {}),
+    ...(input.bold === undefined ? {} : { bl: input.bold ? 1 : 0 }),
     ...(input.italic === undefined ? {} : { it: input.italic ? 1 : 0 }),
     ...(input.fontSize === undefined ? {} : { fs: input.fontSize }), ...(input.color ? { cl: { rgb: input.color } } : {}) }
 }
@@ -74,17 +77,20 @@ export function creationContent(input: DocumentCreation, id: string) {
       const matchesTitle = inferTitle && index === firstText && text.trim().toLowerCase() === input.title.toLowerCase()
       const paragraphRole = role ?? (matchesTitle ? 'title' : 'body')
       const preset = plain || paragraphRole === 'body' ? undefined : paragraphRoles[paragraphRole]
-      const runStyle = plain ? style : { fontSize: preset?.fontSize ?? 12, ...(preset ? { bold: true } : {}), ...style }
+      const runStyle = plain ? style : {
+        fontFamily: 'Arial', fontSize: preset?.fontSize ?? 12, color: preset?.color ?? '#243342',
+        ...(preset && 'bold' in preset ? { bold: preset.bold } : {}), ...style,
+      }
       const start = dataStream.length
       dataStream += text
       const end = dataStream.length
       if (runStyle && text.length) textRuns.push({ st: start, ed: end, ts: textStyle(runStyle) })
       const paragraphId = `paragraph-${index}`
       const paragraphStyle = preset && {
-        namedStyleType: preset.namedStyleType,
+        ...('namedStyleType' in preset ? { namedStyleType: preset.namedStyleType } : {}),
         spaceAbove: { v: preset.spaceAbove },
         spaceBelow: { v: preset.spaceBelow },
-        keepNext: 1,
+        ...(paragraphRole === 'lead' ? {} : { keepNext: 1 }),
         ...('outlineLevel' in preset ? { headingId: paragraphId, outlineLevel: preset.outlineLevel } : {}),
       }
       dataStream += '\r'
@@ -93,7 +99,7 @@ export function creationContent(input: DocumentCreation, id: string) {
     return validateOfficeContent(input.kind, { format: 'univer', kind: input.kind, snapshot: { id, title: input.title,
       documentStyle: {
         documentFlavor: 1, pageSize: { width: 794, height: 1123 }, marginTop: 72, marginBottom: 72, marginLeft: 72, marginRight: 72,
-        ...(!plain ? { defaultParagraphStyle: { lineSpacing: 1.15, spaceBelow: { v: 8 } } } : {}),
+        ...(!plain ? { defaultParagraphStyle: { lineSpacing: 1.2, spaceBelow: { v: 8 } } } : {}),
       },
       body: { dataStream: dataStream + '\n', paragraphs, textRuns },
     } })
