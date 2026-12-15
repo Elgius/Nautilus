@@ -33,30 +33,34 @@ test('Picker cancels cleanly and opens Docs privately without uploading or persi
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (url, init) => {
     calls.push(String(url))
-    if (url === '/api/google/picker') return Response.json({ connected: true, token: 'access', appId: '123', key: 'browser-key' })
-    assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer access')
+    if (url === '/api/google/connections/first/picker') return Response.json({ connected: true, token: 'access', appId: '123', key: 'browser-key' })
+    assert.equal(new Headers(init?.headers).has('Authorization'), false)
+    if (String(url).endsWith('/authorize')) return Response.json({ name: 'Verified title', mimeType, grant: 'private-grant' })
+    assert.equal(url, '/api/google/connections/first/files/preview')
+    assert.deepEqual(JSON.parse(String(init?.body)), { action: 'document', grant: 'private-grant' })
     return new Response('Sample text')
   }
   try {
-    assert.equal(await pickDriveFile(new AbortController().signal), undefined)
+    assert.equal(await pickDriveFile('first', new AbortController().signal), undefined)
     cancel = false
-    const doc = await pickDriveFile(new AbortController().signal)
+    const doc = await pickDriveFile('first', new AbortController().signal)
     assert.ok(doc)
     assert.equal(JSON.stringify(doc).includes('access'), false)
     assert.equal(doc?.url, 'https://drive.google.com/file/d/doc1/view')
     assert.equal(doc.editor?.url, 'https://docs.google.com/document/d/doc1/edit')
     assert.deepEqual(disposed, 2)
-    assert.deepEqual(calls, ['/api/google/picker', '/api/google/picker'])
+    assert.deepEqual(calls, ['/api/google/connections/first/picker', '/api/google/connections/first/picker', '/api/google/connections/first/files/authorize'])
     const signal = new AbortController().signal
-    await assert.rejects(driveFetch(doc, 'https://docs.googleapis.com.example.org/', signal))
-    assert.equal(await (await driveFetch(doc, 'https://docs.googleapis.com/v1/documents/doc1', signal)).text(), 'Sample text')
+    assert.equal(doc.title, 'Verified title')
+    assert.equal(JSON.stringify(doc).includes('private-grant'), false)
+    assert.equal(await (await driveFetch(doc, { action: 'document' }, signal)).text(), 'Sample text')
     for (const [type, path] of [['spreadsheet', 'spreadsheets'], ['presentation', 'presentation']]) {
       mimeType = 'application/vnd.google-apps.' + type
-      const file = await pickDriveFile(signal)
+      const file = await pickDriveFile('first', signal)
       assert.equal(file?.editor?.url, 'https://docs.google.com/' + path + '/d/doc1/edit')
     }
     mimeType = 'application/pdf'
-    const pdf = await pickDriveFile(new AbortController().signal)
+    const pdf = await pickDriveFile('first', new AbortController().signal)
     assert.equal(pdf?.editor, undefined)
     assert.equal(pdf?.url, 'https://drive.google.com/file/d/doc1/view')
   } finally {
@@ -66,22 +70,24 @@ test('Picker cancels cleanly and opens Docs privately without uploading or persi
   }
 })
 
-test('preview retries an expired Google credential once and forwards resource keys', async () => {
-  const file = { id: 'drive-item', title: 'Demo', googleId: 'item', resourceKey: 'key', url: 'https://drive.google.com/file/d/item/view', mimeType: 'application/pdf' }
+test('expired preview reauthorizes only the original selection and respects cancellation', async () => {
+  const file = { connectionId: 'second', id: 'drive-item', title: 'Demo', googleId: 'item', resourceKey: 'key', url: 'https://drive.google.com/file/d/item/view', mimeType: 'application/pdf' }
   const originalFetch = globalThis.fetch
-  let grants = 0
+  let calls = 0
   globalThis.fetch = async (url, init) => {
-    if (url === '/api/google/picker') return Response.json({ connected: true, token: 'token' + ++grants })
-    const headers = new Headers(init?.headers)
-    assert.equal(headers.get('X-Goog-Drive-Resource-Keys'), 'item/key')
-    return new Response(null, { status: headers.get('Authorization') === 'Bearer token2' ? 200 : 401 })
+    calls++
+    if (url === '/api/google/connections/second/files/authorize') {
+      assert.deepEqual(JSON.parse(String(init?.body)), { fileId: 'item', resourceKey: 'key' })
+      return Response.json({ grant: 'renewed' })
+    }
+    assert.equal(url, '/api/google/connections/second/files/preview')
+    return new Response(null, { status: JSON.parse(String(init?.body)).grant === 'renewed' ? 200 : 409 })
   }
   try {
-    const url = 'https://www.googleapis.com/drive/v3/files/item?alt=media'
-    const response = await driveFetch(file, url, new AbortController().signal)
+    const response = await driveFetch(file, { action: 'pdf' }, new AbortController().signal)
     assert.equal(response.status, 200)
-    assert.equal(grants, 2)
-    await assert.rejects(driveFetch(file, url, AbortSignal.abort()))
-    assert.equal(grants, 2)
+    assert.equal(calls, 3)
+    await assert.rejects(driveFetch(file, { action: 'pdf' }, AbortSignal.abort()))
+    assert.equal(calls, 3)
   } finally { globalThis.fetch = originalFetch }
 })

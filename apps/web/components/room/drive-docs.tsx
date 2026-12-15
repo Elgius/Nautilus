@@ -9,16 +9,15 @@ import { DocsContent, documentTabs, type DocsResponse, type DocsTab } from './dr
 type Preview = { tabs: DocsTab[] } | { text: string } | { error: string }
 
 async function loadDocument(file: DriveFile, signal: AbortSignal): Promise<Preview> {
-  const id = encodeURIComponent(file.googleId)
   try {
-    const response = await driveFetch(file, 'https://docs.googleapis.com/v1/documents/' + id + '?includeTabsContent=true', signal)
+    const response = await driveFetch(file, { action: 'document' }, signal)
     const tabs = documentTabs(await response.json() as DocsResponse)
     if (tabs.length) return { tabs }
   } catch {
     signal.throwIfAborted()
   }
   // Preserve the previous plain-text preview when the Docs API isn't available.
-  const response = await driveFetch(file, 'https://www.googleapis.com/drive/v3/files/' + id + '/export?mimeType=text%2Fplain', signal)
+  const response = await driveFetch(file, { action: 'text' }, signal)
   return { text: await response.text() }
 }
 

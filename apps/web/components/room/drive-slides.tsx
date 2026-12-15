@@ -9,10 +9,6 @@ import type { DriveFile } from '@/lib/google-picker'
 type Slide = { objectId: string }
 type Thumbnail = { url: string; expires: number }
 
-function presentationUrl(file: DriveFile) {
-  return 'https://slides.googleapis.com/v1/presentations/' + encodeURIComponent(file.googleId)
-}
-
 function Retry({ message, retry }: { message: string; retry(): void }) {
   return <div role="alert" className="flex flex-col items-center gap-3 p-6 text-center text-sm">
     {message}
@@ -22,7 +18,7 @@ function Retry({ message, retry }: { message: string; retry(): void }) {
 
 export function DriveSlides({ file }: { file: DriveFile }) {
   const [attempt, setAttempt] = useState(0)
-  return <Presentation key={file.googleId + ':' + attempt} file={file} retry={() => setAttempt(value => value + 1)} />
+  return <Presentation key={file.id + ':' + attempt} file={file} retry={() => setAttempt(value => value + 1)} />
 }
 
 function Presentation({ file, retry }: { file: DriveFile; retry(): void }) {
@@ -32,10 +28,18 @@ function Presentation({ file, retry }: { file: DriveFile; retry(): void }) {
   const cache = useRef(new Map<string, Thumbnail>())
 
   useEffect(() => {
+    const images = cache.current
+    return () => {
+      for (const image of images.values()) URL.revokeObjectURL(image.url)
+      images.clear()
+    }
+  }, [])
+
+  useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     async function load() {
-      const response = await driveFetch(file, presentationUrl(file) + '?fields=slides(objectId)', signal)
+      const response = await driveFetch(file, { action: 'slides' }, signal)
       const data: { slides?: Slide[] } = await response.json()
       if (!signal.aborted) setSlides(data.slides ?? [])
     }
@@ -89,16 +93,13 @@ function SlideImage({ file, id, label, cache }: {
     async function load() {
       const cached = cache.current.get(id)
       if (cached && cached.expires > Date.now()) return cached.url
-      const endpoint = presentationUrl(file) + '/pages/' + encodeURIComponent(id) + '/thumbnail?thumbnailProperties.thumbnailSize=LARGE'
-      const response = await driveFetch(file, endpoint, signal)
-      const { contentUrl } = await response.json()
-      const image = new URL(contentUrl)
-      if (image.protocol !== 'https:' || !image.hostname.endsWith('.googleusercontent.com')) {
-        throw new Error('Google did not provide a valid slide image.')
-      }
-      // Google signs the URLs for about 30 minutes. Keep them only for this open presentation.
-      if (!signal.aborted) cache.current.set(id, { url: image.href, expires: Date.now() + 25 * 60_000 })
-      return image.href
+      const response = await driveFetch(file, { action: 'thumbnail', page: id }, signal)
+      const blob = await response.blob()
+      signal.throwIfAborted()
+      if (cached) URL.revokeObjectURL(cached.url)
+      const url = URL.createObjectURL(blob)
+      cache.current.set(id, { url, expires: Date.now() + 25 * 60_000 })
+      return url
     }
     load().then(src => { if (!signal.aborted) setUrl(src) }).catch(reason => {
       if (!signal.aborted) setError(reason instanceof Error ? reason.message : 'Unable to load this slide.')
@@ -107,6 +108,7 @@ function SlideImage({ file, id, label, cache }: {
   }, [file, id, cache, attempt])
 
   if (error) return <Retry message={error} retry={() => {
+    if (url) URL.revokeObjectURL(url)
     cache.current.delete(id)
     setUrl('')
     setError('')

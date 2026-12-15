@@ -171,9 +171,9 @@ export function RoomDocuments({ dirtyDocumentIds, navigationContainer, actionsCo
           setDriveFiles(previous => [...previous.filter(entry => entry.id !== file.id), file]);
           onSelect(file.id);
         },
-        onDisconnect() {
-          for (const file of driveFiles) dispatchFiles({ type: 'close', id: file.id });
-          setDriveFiles([]);
+        onDisconnect(connectionId) {
+          for (const file of driveFiles) if (file.connectionId === connectionId) dispatchFiles({ type: 'close', id: file.id });
+          setDriveFiles(previous => previous.filter(file => file.connectionId !== connectionId));
         },
       }} />
     </>, navigationContainer)}

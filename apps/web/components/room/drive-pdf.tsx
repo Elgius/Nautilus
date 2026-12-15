@@ -12,7 +12,7 @@ GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', i
 // Bound both the download and each canvas. A small PDF can describe an enormous page.
 const maxBytes = 64 * 1024 * 1024
 async function loadPdf(file: DriveFile, signal: AbortSignal) {
-  const response = await driveFetch(file, 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(file.googleId) + '?alt=media&supportsAllDrives=true', signal)
+  const response = await driveFetch(file, { action: 'pdf' }, signal)
   const tooLarge = 'This PDF exceeds the 64 MiB preview limit. Open it in Google Drive.'
   if (Number(response.headers.get('content-length')) > maxBytes) {
     await response.body?.cancel()

@@ -1,25 +1,21 @@
-import { previewToken, type DriveFile } from './google-picker'
+import { authorizeSelection, connectionPath, previewGrant, type DriveFile } from './google-picker'
 
-const googleApis = new Set(['docs.googleapis.com', 'sheets.googleapis.com', 'slides.googleapis.com', 'www.googleapis.com'])
+type Preview = { action: 'document' | 'text' | 'pdf' | 'slides' }
+  | { action: 'thumbnail'; page: string }
+  | { action: 'sheet'; fields: string; ranges?: string }
 
-export async function driveFetch(file: DriveFile, url: string, signal: AbortSignal): Promise<Response> {
-  const target = new URL(url)
-  if (target.protocol !== 'https:' || !googleApis.has(target.host)) throw new Error('Invalid Google API address.')
-  const request = (token: string) => {
-    const headers = new Headers({ Authorization: 'Bearer ' + token })
-    if (file.resourceKey) headers.set('X-Goog-Drive-Resource-Keys', file.googleId + '/' + file.resourceKey)
-    return fetch(url, { signal, headers, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })
-  }
+export async function driveFetch(file: DriveFile, preview: Preview, signal: AbortSignal): Promise<Response> {
   signal.throwIfAborted()
-  const token = await previewToken(file)
-  let response = await request(token)
-  if (response.status === 401) {
-    signal.throwIfAborted()
-    response = await request(await previewToken(file, token))
+  const request = () => fetch(connectionPath(file.connectionId) + '/files/preview', {
+    method: 'POST', signal, cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...preview, grant: previewGrant(file) }),
+  })
+  let response = await request()
+  if (response.status === 409) {
+    await authorizeSelection(file, signal)
+    response = await request()
   }
   if (response.ok) return response
-  if (response.status === 401) throw new Error('Reconnect Google Drive in Settings.')
-  if (response.status === 403 || response.status === 404) throw new Error('This file is unavailable. Check your access in Google Drive.')
-  if (response.status === 429) throw new Error('Google is busy. Refresh the preview in a minute.')
-  throw new Error('Google could not load this preview. Try refreshing it.')
+  const data = await response.json().catch(() => null)
+  throw new Error(data?.error || 'Google could not load this preview. Try refreshing it.')
 }

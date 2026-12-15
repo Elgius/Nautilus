@@ -29,7 +29,10 @@ function Workbook({ file }: { file: DriveFile }) {
     const controller = new AbortController()
     const { signal } = controller
     async function read(url: string) {
-      const response = await driveFetch(file, url, signal)
+      const params = new URL(url).searchParams
+      const response = await driveFetch(file, {
+        action: 'sheet', fields: params.get('fields')!, ranges: params.get('ranges') ?? undefined,
+      }, signal)
       const { sheets = [] } = await response.json() as { sheets?: SheetData[] }
       signal.throwIfAborted()
       return sheets

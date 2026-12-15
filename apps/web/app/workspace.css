@@ -1271,6 +1271,15 @@ h1 {
   align-items: center;
   gap: 16px 24px;
 }
+.drive-account {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
 .drive-settings [role="alert"] {
   grid-column: 1 / -1;
   margin: 0;
@@ -1318,6 +1327,10 @@ h1 {
 @container settings (max-width: 560px) {
   .settings-panel {
     padding: 18px;
+  }
+  .drive-account {
+    flex-direction: column;
+    align-items: stretch;
   }
   .drive-settings {
     grid-template-columns: minmax(0, 1fr);

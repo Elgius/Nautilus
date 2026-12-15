@@ -1,4 +1,4 @@
-export type DriveFile = { id: string; googleId: string; title: string; mimeType: string; url: string; resourceKey?: string; editor?: { name: string; url: string } }
+export type DriveFile = { connectionId: string; id: string; googleId: string; title: string; mimeType: string; url: string; resourceKey?: string; editor?: { name: string; url: string } }
 type PickerConfig = { key: string; appId: string; token: string }
 type PickerResult = { action: string; docs?: { id: string; name: string; mimeType: string; url: string; resourceKey?: string }[] }
 interface Builder {
@@ -21,24 +21,21 @@ export async function driveRequest<T>(path: string, method = 'GET'): Promise<T> 
   return data
 }
 
-// Keep short-lived credentials out of file metadata, storage and room messages.
-const tokens = new WeakMap<DriveFile, Promise<string>>()
-export function previewToken(file: DriveFile, expired?: string): Promise<string> {
-  const current = tokens.get(file)
-  if (current && !expired) return current
-  if (current && expired) {
-    return current.then(value => {
-      if (value !== expired) return value
-      if (tokens.get(file) === current) tokens.delete(file)
-      return previewToken(file)
-    })
-  }
-  const pending = driveRequest<{ connected: boolean; token?: string }>('picker', 'POST').then(data => {
-    if (!data.connected || !data.token) throw new Error('Reconnect Google Drive in Settings.')
-    return data.token
-  }).catch(error => { tokens.delete(file); throw error })
-  tokens.set(file, pending)
-  return pending
+export const connectionPath = (id: string) => '/api/google/connections/' + encodeURIComponent(id)
+
+// File grants stay in memory and never become room document metadata.
+const grants = new WeakMap<DriveFile, string>()
+export const previewGrant = (file: DriveFile) => grants.get(file)
+
+export async function authorizeSelection(file: DriveFile, signal: AbortSignal) {
+  const response = await fetch(connectionPath(file.connectionId) + '/files/authorize', {
+    method: 'POST', signal, cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileId: file.googleId, resourceKey: file.resourceKey }),
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data?.grant) throw new Error(data?.error || 'Could not authorize this Drive file.')
+  grants.set(file, data.grant)
+  return data as { name: string; mimeType: string }
 }
 
 const editors = new Map([
@@ -66,9 +63,9 @@ function loadPicker() {
   return loading
 }
 
-export async function pickDriveFile(signal: AbortSignal): Promise<DriveFile | undefined | null> {
-  const config = await driveRequest<({ connected: true } & PickerConfig) | { connected: false }>('picker', 'POST')
-  if (!config.connected) return null
+export async function pickDriveFile(connectionId: string, signal: AbortSignal): Promise<DriveFile | undefined> {
+  const config = await driveRequest<PickerConfig>('connections/' + encodeURIComponent(connectionId) + '/picker', 'POST')
+  signal.throwIfAborted()
   await loadPicker()
   signal.throwIfAborted()
   const picker = (window as PickerWindow).google?.picker
@@ -93,12 +90,14 @@ export async function pickDriveFile(signal: AbortSignal): Promise<DriveFile | un
   const id = encodeURIComponent(file.id)
   const resourceKey = file.resourceKey || new URL(file.url || 'https://drive.google.com/').searchParams.get('resourcekey') || undefined
   const query = resourceKey ? '?resourcekey=' + encodeURIComponent(resourceKey) : ''
-  const editor = editors.get(file.mimeType)
   const selected: DriveFile = {
-    id: 'drive-' + file.id, googleId: file.id, title: file.name, mimeType: file.mimeType, resourceKey,
+    connectionId, id: 'drive-' + connectionId + '-' + file.id, googleId: file.id, title: file.name, mimeType: file.mimeType, resourceKey,
     url: 'https://drive.google.com/file/d/' + id + '/view' + query,
-    editor: editor && { name: editor.name, url: 'https://docs.google.com/' + editor.path + '/d/' + id + '/edit' + query },
   }
-  tokens.set(selected, Promise.resolve(config.token))
+  const { name, mimeType } = await authorizeSelection(selected, signal)
+  selected.title = name
+  selected.mimeType = mimeType
+  const editor = editors.get(mimeType)
+  if (editor) selected.editor = { name: editor.name, url: 'https://docs.google.com/' + editor.path + '/d/' + id + '/edit' + query }
   return selected
 }

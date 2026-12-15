@@ -1,48 +1,62 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Cloud, ExternalLink, RefreshCw } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { driveRequest, pickDriveFile, type DriveFile } from '@/lib/google-picker'
 
-type RoomProps = { onPick(file: DriveFile): void; onDisconnect(): void }
+type RoomProps = { onPick(file: DriveFile): void; onDisconnect(connectionId: string): void }
+
+type Connection = { id: string; displayName: string | null; email: string | null }
+const accountName = (account: Connection) => account.email || account.displayName || 'Google account ' + account.id.slice(0, 6)
 
 export function GoogleDrive({ room }: { room?: RoomProps }) {
-  const [connected, setConnected] = useState<boolean>()
+  const [accounts, setAccounts] = useState<Connection[]>()
+  const [choosing, setChoosing] = useState(false)
+  const revision = useRef(0)
+  const picking = useRef<string | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const active = useRef<AbortController | null>(null)
   const roomRef = useRef(room)
   useEffect(() => { roomRef.current = room }, [room])
 
-  useEffect(() => {
-    const channel = new BroadcastChannel('nautilus-drive')
-    let valid = true
-    const status = () => driveRequest<{ connected: boolean }>('status').then(data => {
-      if (valid) setConnected(data.connected)
-    }).catch(() => { if (valid) setError('Unable to check your Drive connection.') })
-    void status()
-    channel.onmessage = ({ data }) => {
-      if (data === 'disconnected') {
-        active.current?.abort()
-        roomRef.current?.onDisconnect()
-        setConnected(false)
-      } else if (data === 'connected') {
-        setError('')
-        void status()
-      } else if (data === 'cancelled') setError('Google Drive connection cancelled.')
-    }
-    return () => { valid = false; channel.close(); active.current?.abort() }
+  const refresh = useCallback(() => {
+    const request = ++revision.current
+    return driveRequest<{ connections: Connection[] }>('connections').then(({ connections }) => {
+      if (request === revision.current) setAccounts(connections)
+    }).catch(() => {
+      if (request === revision.current) setError('Unable to check your Drive connections.')
+    })
   }, [])
 
-  async function handleClick() {
+  useEffect(() => {
+    const channel = new BroadcastChannel('nautilus-drive')
+    void refresh()
+    channel.onmessage = ({ data }) => {
+      if (data?.disconnected) {
+        if (picking.current === data.disconnected) active.current?.abort()
+        roomRef.current?.onDisconnect(data.disconnected)
+        void refresh()
+      } else if (data === 'connected') {
+        setError('')
+        void refresh()
+      } else if (data === 'cancelled') setError('Google Drive connection cancelled.')
+    }
+    return () => { channel.close(); active.current?.abort() }
+  }, [refresh])
+
+  async function handleClick(account?: Connection) {
+    setChoosing(false)
+    picking.current = account?.id
     setBusy(true)
     setError('')
     const controller = new AbortController()
     active.current = controller
     try {
-      if (!connected) {
+      if (!account) {
         const popup = window.open('about:blank', '_blank', 'popup,width=520,height=700')
         if (!popup) throw new Error('Allow pop-ups for Nautilus to connect Google Drive.')
         try {
@@ -51,38 +65,63 @@ export function GoogleDrive({ room }: { room?: RoomProps }) {
           popup.location.replace(url)
         } catch (error) { popup.close(); throw error }
       } else if (room) {
-        const file = await pickDriveFile(controller.signal)
-        if (controller.signal.aborted) return
-        if (file === null) {
-          setConnected(false)
-          room.onDisconnect()
-          setError('Drive access expired. Connect again.')
-        } else if (file) room.onPick(file)
+        const file = await pickDriveFile(account.id, controller.signal)
+        if (file && !controller.signal.aborted) room.onPick(file)
       } else {
-        const { revoked } = await driveRequest<{ revoked: boolean }>('connection', 'DELETE')
-        setConnected(false)
+        const { revoked } = await driveRequest<{ revoked: boolean }>('connections/' + encodeURIComponent(account.id), 'DELETE')
+        revision.current++
+        setAccounts(previous => previous?.filter(entry => entry.id !== account.id))
         const channel = new BroadcastChannel('nautilus-drive')
-        channel.postMessage('disconnected')
+        channel.postMessage({ disconnected: account.id })
         channel.close()
         if (!revoked) setError('Disconnected locally. Remove Nautilus access in your Google Account too.')
       }
     } catch (error) {
+      if (account) void refresh()
       if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Google Drive is unavailable.')
     } finally { setBusy(false) }
   }
 
-  const label = connected ? (room ? 'Choose from Google Drive' : 'Disconnect Google Drive') : 'Connect Google Drive'
-  const button = <Button type="button" size="sm" variant={room ? 'ghost' : 'outline'} disabled={busy || (connected === undefined && !error)}
-    title={label} aria-label={label} onClick={handleClick}>
+  const label = accounts?.length ? (room ? 'Choose from Google Drive' : 'Connect another account') : 'Connect Google Drive'
+  const button = <Button type="button" size="sm" variant={room ? 'ghost' : 'outline'} disabled={busy || (!accounts && !error)}
+    title={label} aria-label={label} onClick={() => {
+      if (!accounts) { setError(''); void refresh() }
+      else if (room && accounts.length > 1) setChoosing(true)
+      else void handleClick(room ? accounts[0] : undefined)
+    }}>
     <Cloud size={15} />{room ? <span className="room-nav-button-label">Drive</span> : label}
   </Button>
-  if (room) return <>{button}{error && <button type="button" role="alert" className="fixed bottom-4 left-4 z-50 max-w-xs rounded-lg border bg-background p-3 text-sm shadow" onClick={() => setError('')}>{error} ×</button>}</>
+  if (room) return <>{button}
+    <Dialog open={choosing} onOpenChange={setChoosing}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Choose a Google account</DialogTitle>
+          <DialogDescription>Only you can see files you open from Drive.</DialogDescription>
+        </DialogHeader>
+        <div className="grid max-h-72 gap-1 overflow-auto">
+          {accounts?.map(account => <Button type="button" key={account.id} variant="ghost"
+            className="min-w-0 justify-start" onClick={() => handleClick(account)}>
+            <Cloud size={16} /><span className="truncate">{accountName(account)}</span>
+          </Button>)}
+        </div>
+        <Button type="button" variant="outline" onClick={() => handleClick()}>Connect another account</Button>
+      </DialogContent>
+    </Dialog>
+    {error && <button type="button" role="alert" className="fixed bottom-4 left-4 z-50 max-w-xs rounded-lg border bg-background p-3 text-sm shadow" onClick={() => setError('')}>{error} ×</button>}
+  </>
   return <section className="settings-panel drive-settings">
     <div>
       <h2>Google Drive</h2>
-      <p>{connected && 'Connected to your personal Nautilus account. '}Only you can see the files you choose from Drive in a room.</p>
+      <p>Only you can see the files you choose from your personal accounts in a room.</p>
     </div>
     {button}
+    {accounts?.map(account => <div key={account.id} className="drive-account">
+      <div className="min-w-0 text-sm">
+        {account.displayName && account.email && <div className="truncate font-medium">{account.displayName}</div>}
+        <div className="break-all">{accountName(account)}</div>
+      </div>
+      <Button type="button" variant="outline" size="sm" disabled={busy}
+        aria-label={'Disconnect ' + accountName(account)} onClick={() => handleClick(account)}>Disconnect</Button>
+    </div>)}
     {error && <p role="alert">{error}</p>}
   </section>
 }

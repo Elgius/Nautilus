@@ -8,12 +8,15 @@ import assert from 'node:assert/strict'
 const organization = { id: 'org', name: 'Test', slug: 'test' }
 const session = { user: { id: 'user', name: 'Preview Tester', email: 'test@example.com', emailVerified: true, platformRole: 'user' }, memberships: [{ organizationId: 'org', role: 'owner', organization }], activeOrganization: organization }
 const room = { id: 'demo', name: 'Demo room', category: 'General', status: 'READY', members: [], agents: [], stars: [], documents: [], lastActivityAt: new Date().toISOString() }
+let connections = [{ id: 'first', email: 'one@example.org' }, { id: 'second', email: 'two@example.org' }]
 function fixture(path) {
   if (path === '/api/me') return session
+  if (path.endsWith('/rooms')) return { rooms: [room] }
   if (path.endsWith('/rooms/demo')) return { room, messages: [], nextCursor: null, storageConfigured: false, officeConfigured: false }
   if (path.endsWith('/attachments')) return { attachments: [] }
   if (path.endsWith('/work')) return { locked: false, queued: 0, versions: {}, activities: [] }
-  if (path.includes('/google/')) return { connected: true, key: 'fixture', appId: '123', token: 'sample' }
+  if (path === '/api/google/connections') return { connections }
+  if (path.endsWith('/picker')) return { key: 'fixture', appId: '123', token: 'sample' }
   return { agents: [], nextCursor: null }
 }
 const api = createServer((req, res) => {
@@ -71,13 +74,25 @@ try {
     data: [{ rowMetadata: Array.from({ length: 500 }, () => ({ pixelSize: 21, hiddenByUser: sheetId === 1, hiddenByFilter: sheetId === 2 })), rowData: [{ values: [{formattedValue: title}, {formattedValue: '100'}] }] }] }))
   await page.route('**/*', async route => {
     const { hostname, pathname } = new URL(route.request().url())
-    if (hostname === '127.0.0.1') return pathname.startsWith('/api/') ? route.fulfill({json:fixture(pathname)}) : route.continue()
-    if (hostname === 'lh3.googleusercontent.com') return route.fulfill({contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="blue"/></svg>'})
-    if (!hostname.endsWith('.googleapis.com')) return route.abort()
-    assert.equal(route.request().headers().authorization, 'Bearer sample')
-    if (hostname === 'www.googleapis.com') return route.fulfill({contentType:'application/pdf',body:pdf})
-    if (hostname === 'sheets.googleapis.com') {
-      const range = new URL(route.request().url()).searchParams.get('ranges')
+    if (hostname !== '127.0.0.1') return route.abort()
+    if (!pathname.startsWith('/api/')) return route.continue()
+    if (pathname === '/api/google/connections/first' && route.request().method() === 'DELETE') {
+      connections = connections.filter(account => account.id !== 'first')
+      return route.fulfill({ json: { revoked: true } })
+    }
+    if (!pathname.includes('/files/')) return route.fulfill({ json: fixture(pathname) })
+    assert.equal(route.request().headers().authorization, undefined)
+    const { fileId, action, grant, ranges: range } = route.request().postDataJSON()
+    const id = fileId ?? grant
+    const account = id === 'document' ? 'first' : 'second'
+    assert.ok(pathname.startsWith('/api/google/connections/' + account + '/files/'))
+    if (pathname.endsWith('/authorize')) {
+      const mimeType = id === 'pdf' ? 'application/pdf' : 'application/vnd.google-apps.' + id
+      return route.fulfill({ json: { grant: id, name: 'Sample ' + id, mimeType } })
+    }
+    if (action === 'thumbnail') return route.fulfill({contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="blue"/></svg>'})
+    if (action === 'pdf') return route.fulfill({contentType:'application/pdf',body:pdf})
+    if (action === 'sheet') {
       if (!range) return route.fulfill({ json: { sheets: tabs.map(({properties}) => ({properties})) } })
       const tab = tabs.find(t => range.startsWith("'" + t.properties.title + "'!"))
       const data = structuredClone(tab.data)
@@ -89,13 +104,16 @@ try {
       }
       return route.fulfill({json: { sheets: [{properties: tab.properties, data}] }})
     }
-    if (hostname === 'docs.googleapis.com') return route.fulfill({json:{body:{content:[{paragraph:{elements:[{textRun:{content:'Formatted preview',textStyle:{bold:true}}}]}}]}}})
-    return route.fulfill({json:pathname.endsWith('/thumbnail') ? {contentUrl:'https://lh3.googleusercontent.com/demo'} : {slides:[{objectId:'one'},{objectId:'two'}]}})
+    if (action === 'document') return route.fulfill({json:{body:{content:[{paragraph:{elements:[{textRun:{content:'Formatted preview',textStyle:{bold:true}}}]}}]}}})
+    return route.fulfill({json:{slides:[{objectId:'one'},{objectId:'two'}]}})
   })
   await page.goto(base + '/room-id=demo')
   const click = name => page.getByRole('button', { name, exact: true }).click()
-  const pick = () => click('Choose from Google Drive')
-  await pick()
+  async function pick(email = 'two@example.org') {
+    await click('Choose from Google Drive')
+    await click(email)
+  }
+  await pick('one@example.org')
   await page.locator('article').getByText('Formatted preview').waitFor()
   console.log('Docs rendered')
   await pick()
@@ -128,6 +146,13 @@ try {
   await click('Refresh preview')
   await page.getByRole('img', {name:'PDF page 1'}).waitFor()
   console.log('PDF rendered')
+  await page.goto(base + '/workspace?view=Settings')
+  await page.getByRole('button', { name: 'Connect another account' }).waitFor()
+  await click('Disconnect one@example.org')
+  await page.getByText('one@example.org').waitFor({ state: 'detached' })
+  await page.getByText('two@example.org').waitFor()
+  assert.equal(connections.length, 1)
+  console.log('Personal accounts disconnect independently')
   assert.deepEqual(errors, [])
 } catch (error) {
   if (page) console.error((await page.locator('body').innerText()).slice(-550))

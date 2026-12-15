@@ -42,6 +42,7 @@ model User {
   scheduledEvents SchedulerEvent[]
   sessions      Session[]
   accounts      Account[]
+  driveConnections DriveConnection[]
   members       Member[]
   invitations   Invitation[]
   createdAgents Agent[]
@@ -69,6 +70,22 @@ model Session {
 
   @@index([userId])
   @@map("session")
+}
+
+model DriveConnection {
+  id           String   @id @default(uuid())
+  userId       String
+  // Legacy grants acquire their Google identity on first use.
+  googleUserId String?
+  email        String?
+  displayName  String?
+  refreshToken String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, googleUserId])
+  @@map("drive_connection")
 }
 
 model Account {
