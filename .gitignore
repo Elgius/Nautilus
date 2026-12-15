@@ -18,6 +18,7 @@ next-env.d.ts
 !.dev.vars.example
 *.pem
 .local/
+/taste/
 apps/server/src/generated/
 
 # Logs and OS files
