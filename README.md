@@ -46,9 +46,9 @@ Worker deployment requires Cloudflare credentials.
 - Run dependency installs from the root; `bun.lock` is the single lockfile.
 - Add app dependencies with `bun add --cwd apps/web <package>` or
   `bun add --cwd apps/server <package>`.
-- Each app owns its framework configuration and environment files. Keep frontend
-  values in `apps/web/.env.local` and local Worker bindings in
-  `apps/server/.dev.vars`.
+- Copy the root `.env.example` to `.env` once and fill in your local values.
+  The web app, Worker, Prisma, and Office service share this ignored file.
+  Restart the affected processes after editing it.
 - Both apps extend `tsconfig.base.json` and retain their runtime-specific settings.
 - CI should run `bun install --frozen-lockfile`, `bun run lint`,
   `bun run typecheck`, and `bun run build` from the root.
@@ -243,11 +243,11 @@ snapshots. Files and snapshots are capped at 10 MiB.
 Office conversion uses the official `@univerjs-pro/exchange-node` native SDK in
 `apps/office`; it cannot run inside the Cloudflare Worker. Configure it locally:
 
-1. Copy `apps/office/.env.example` to `apps/office/.env`.
-2. Generate a random token of at least 32 characters and set `OFFICE_SERVICE_TOKEN`
-   in both the converter's `.env` and the API's environment (`.env` or `.dev.vars`).
-3. Set `OFFICE_SERVICE_URL=http://127.0.0.1:8790` on the API.
-4. Run `bun run dev` from the root, or `bun run dev:office` alongside the web/API.
+1. Set `OFFICE_SERVICE_TOKEN` in the root `.env` to a random token of at least
+   32 characters. The API and converter share this token.
+2. Keep `OFFICE_SERVICE_URL=http://127.0.0.1:8790` in sync with `OFFICE_HOST`
+   and `OFFICE_PORT`.
+3. Run `bun run dev` from the root, or `bun run dev:office` alongside the web/API.
 
 The converter binds to localhost by default, requires the token for conversion,
 and does not store uploaded files. The browser sends uploads through the

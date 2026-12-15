@@ -3,7 +3,7 @@ import { createDatabase } from './db'
 import { createStorage } from '../src/storage'
 import type { Bindings } from '../src/env'
 
-config({ path: new URL('../.env', import.meta.url).pathname, quiet: true })
+config({ path: new URL('../../../.env', import.meta.url).pathname, quiet: true })
 const db = createDatabase(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL!)
 const storage = createStorage(process.env as unknown as Bindings)
 // One hour exceeds upload timeouts; never clean up active uploads or READY files.

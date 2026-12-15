@@ -2,6 +2,8 @@
 
 Nautilus organizes people, agents, documents, and tasks into rooms within an organization. The [web app](apps/web/app) provides the workspace, the [Worker API](apps/server/src/index.ts) checks access and coordinates room work, and the [private Office service](apps/office/src/app.ts) converts and edits Word and Excel content.
 
+Local development uses one root `.env` for the web app, Worker, Prisma, and Office service. See the [environment template](.env.example) and [workspace setup](README.md#workspace-conventions).
+
 ## Workspace
 
 | Feature | What users can do | Implementation |
