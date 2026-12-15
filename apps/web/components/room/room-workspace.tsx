@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, useReducer, type CSSProperties } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, FileText, Link2, MessageSquare, Users, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowLeft, FileText, Link2, MessageSquare, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AgentPortrait } from "@/components/agents/agent-portrait";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -94,15 +94,20 @@ export function RoomWorkspace({ initialData, initialDocumentId }: { initialData:
       <div className="room-location"><Link href="/workspace" className="room-back" aria-label="Back to workspace" onNavigate={(event) => {
         if (dirtyDocumentIds.size && !window.confirm('You have unsaved document changes. Leave this room and discard them?')) event.preventDefault();
       }}><ArrowLeft size={17} /></Link><BrandMark className="size-7" />
-        <div className="room-identity"><h1>{room.name}</h1><span className="room-workspace-label">{session.activeOrganization?.name}</span></div>
+        <div className="room-identity">
+          <span className="room-workspace-label">{session.activeOrganization?.name}</span>
+          <h1>{room.name}</h1>
+        </div>
       </div>
-      <div className="room-header-actions"><Button className="room-chat-toggle" variant="ghost" size="sm" aria-controls="room-chat" aria-expanded={!chatLayout.collapsed} onClick={() => updateChatLayout({ ...chatLayout, collapsed: !chatLayout.collapsed })}>{chatLayout.collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}{chatLayout.collapsed ? "Show chat" : "Hide chat"}</Button><div className="room-participants" aria-label="Room participants">
+      <div className="room-header-actions">
+        <RoomConnectionStatus joined={joined} status={status} />
+        <div className="room-participants" aria-label="Room participants">
         {room.members.map(({ member }) => <span key={member.user.id} title={member.user.name}>{initials(member.user.name)}</span>)}
         {participants.map(({ agent }) => {
           const activity = roomWork.available ? roomActivityAppearance(roomWork.activities, agent.id) : undefined;
           return <AgentPortrait key={agent.id} agent={agent} small state={activity?.state} activityLabel={activity?.label} />;
         })}
-      </div><Button variant="outline" size="sm" onClick={copyLink} aria-label="Copy room link"><Link2 size={14} /><span>Copy link</span></Button></div>
+      </div><Button size="sm" onClick={copyLink} aria-label="Copy room link"><Link2 size={14} /><span>Copy link</span></Button></div>
       </div>
     </header>
     <div className="room-mobile-tabs" role="tablist" aria-label="Room panels">
@@ -112,7 +117,7 @@ export function RoomWorkspace({ initialData, initialDocumentId }: { initialData:
     <main ref={panels} className="room-panels" data-mobile-panel={mobilePanel} data-chat-collapsed={chatLayout.collapsed} style={{ '--room-chat-width': `${dragWidth ?? chatLayout.width}%` } as CSSProperties}>
       {chatLayout.collapsed && <div className="room-chat-rail"><Button variant="ghost" size="icon" aria-label="Expand room chat" title="Expand room chat" aria-controls="room-chat" aria-expanded={false} onClick={() => updateChatLayout({ ...chatLayout, collapsed: false })}><PanelLeftOpen size={16} /></Button></div>}
       <section className="room-chat-panel" id="room-chat" aria-label="Room chat">
-        <div className="room-panel-heading"><div><MessageSquare size={16} /><h2>Room chat</h2></div><div className="room-chat-heading-actions"><span><Users size={13} />{online.length} online · {room.members.length + (joined && !room.members.some(({ member }) => member.user.id === session.user.id) ? 1 : 0)} members</span><Button className="room-chat-collapse" variant="ghost" size="icon-sm" aria-label="Collapse room chat" title="Collapse room chat" aria-controls="room-chat" aria-expanded={!chatLayout.collapsed} onClick={() => updateChatLayout({ ...chatLayout, collapsed: true })}><PanelLeftClose size={16} /></Button></div></div>
+        <div className="room-panel-heading"><div><MessageSquare size={16} /><h2>Room chat</h2></div><div className="room-chat-heading-actions"><span data-online={online.length > 0}>{online.length} online<span className="room-member-total">of {members.length}</span></span><Button className="room-chat-collapse" variant="ghost" size="icon-sm" aria-label="Collapse room chat" title="Collapse room chat" aria-controls="room-chat" aria-expanded={!chatLayout.collapsed} onClick={() => updateChatLayout({ ...chatLayout, collapsed: true })}><PanelLeftClose size={16} /></Button></div></div>
         <MessageScrollerProvider autoScroll>
         <MessageScroller className="room-chat-scroller">
         <MessageScrollerViewport className="room-messages" aria-label="Conversation" tabIndex={0}>
@@ -153,7 +158,7 @@ export function RoomWorkspace({ initialData, initialDocumentId }: { initialData:
               <Message align={own ? 'end' : 'start'} className={`room-message ${own ? 'is-own' : ''}`} aria-label={`${author}, ${timestamp.label}`}>
               <div id={`message-${message.id}`} className="room-message-avatar">{initials(author)}</div>
               <MessageContent className="room-message-body"><MessageHeader className="room-message-meta"><strong>{own ? 'You' : author}</strong>{message.recipientUserId && <span>to {own ? memberName(message.recipientUserId) : 'you'}</span>}<time dateTime={message.createdAt}>{timestamp.time}</time></MessageHeader>
-                <Bubble variant={own ? 'muted' : 'outline'} align={own ? 'end' : 'start'}><BubbleContent><RoomMessageText text={message.text} /></BubbleContent></Bubble>
+                <Bubble variant={own ? 'muted' : 'ghost'} align={own ? 'end' : 'start'}><BubbleContent><RoomMessageText text={message.text} /></BubbleContent></Bubble>
                 {own && message.id === latestOutgoingId && <span className="room-message-meta">{message.recipientReadAt || (message.recipientUserId && reads[message.recipientUserId] >= message.createdAt) ? 'Seen' : 'Sent'}</span>}
                 {message.documents.map((attachment) => <Button variant="ghost" size="sm" key={attachment.documentId} className="room-document-reference" onClick={() => { dispatchFiles({ type: 'select', id: attachment.documentId }); setMobilePanel('document'); }}><FileText size={15} />{attachment.document.title}</Button>)}
               </MessageContent>
@@ -185,7 +190,6 @@ export function RoomWorkspace({ initialData, initialDocumentId }: { initialData:
         <RoomDocuments onSelection={setSelection} dirtyDocumentIds={dirtyDocumentIds} navigationContainer={documentNavigation} actionsContainer={documentActions} organizationId={organizationId} roomId={room.id} initialDocuments={room.documents} storageConfigured={initialData.storageConfigured} officeConfigured={initialData.officeConfigured} fileState={fileState} dispatchFiles={(action) => { dispatchFiles(action); if (action.type === 'add') setMobilePanel('document'); }} onSelect={(id) => { dispatchFiles({ type: 'select', id }); setMobilePanel('document'); }} onDirtyChange={onDocumentDirtyChange} roomWork={roomWork} />
       </section>
     </main>
-    <RoomConnectionStatus joined={joined} status={status} />
     {notice && <div className="room-toast" role="status">{notice}<Button variant="ghost" size="sm" aria-label="Dismiss notification" onClick={() => setNotice('')}>×</Button></div>}
   </div>;
 }

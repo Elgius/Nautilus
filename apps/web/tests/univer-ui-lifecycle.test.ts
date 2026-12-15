@@ -50,6 +50,32 @@ function controllerHarness(format: 'es' | 'cjs') {
 }
 
 for (const format of ['es', 'cjs'] as const) {
+  test(`${format}: closing a document after an outside click needs no further selection`, () => {
+    const docs = createRequire(require.resolve('@univerjs/preset-docs-core')).resolve('@univerjs/docs-ui');
+    const source = readFileSync(resolve(dirname(docs), `../${format}/index.js`), 'utf8');
+    const start = source.indexOf('onClickOutside:', source.indexOf('showParagraphMenu(paragraph) {'));
+    const end = source.indexOf('zIndex:', start);
+    assert.ok(start >= 0 && end > start);
+    const rxjs = createRequire(docs)('rxjs');
+    const outside = runInNewContext(`(function () { return ({${source.slice(start, end)}}).onClickOutside; })`, { rxjs, ...rxjs });
+    for (const events of [[], [1, 2]]) {
+      let hidden = 0;
+      let error: unknown;
+      const textSelection$ = {
+        pipe: (operator: unknown) => ({
+          subscribe: (next: () => void) => rxjs.from(events).pipe(operator).subscribe({ next, error: (err: unknown) => { error = err; } }),
+        }),
+      };
+      outside.call({
+        _docSelectionManagerService: { textSelection$ },
+        _isCursorInActiveParagraph: () => false,
+        hideParagraphMenu: () => { hidden++; },
+      })();
+      assert.equal(error, undefined);
+      assert.equal(hidden, Math.min(events.length, 1));
+    }
+  });
+
   test(`${format}: disposal while waiting for Ready cannot schedule a stale render`, async () => {
     const h = controllerHarness(format);
     const mounting = h.mount();

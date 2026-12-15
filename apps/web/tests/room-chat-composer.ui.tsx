@@ -51,6 +51,8 @@ try {
   const scout = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find(item => item.textContent === 'Scout');
   assert.ok(scout);
   await act(async () => scout.click());
+  assert.ok(container.querySelector('button[aria-label="Personal agent"] .room-agent-avatar'));
+  assert.ok(container.querySelector('button[aria-label="Reasoning effort"]'));
   await click('.room-chat-suggestions button');
   assert.equal(value(), 'Summarize the discussion');
   assert.equal(document.activeElement, editable());
@@ -76,6 +78,8 @@ try {
   await type('Hello @Ma'); await key('Enter');
   assert.equal(value(), 'Hello');
   assert.match(editable().getAttribute('aria-label')!, /Maya/);
+  assert.equal(container.querySelector('[aria-label="Personal agent"], [aria-label="Agent request mode"], [aria-label="Reasoning effort"]'), null);
+  assert.ok(container.querySelector('button[aria-label="Send direct message"]'));
   await key('Enter');
   assert.deepEqual(publicSends, ['Hello']);
   assert.match(editable().getAttribute('aria-label')!, /Scout/);

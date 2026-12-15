@@ -1,0 +1,24 @@
+diff --git a/lib/cjs/index.js b/lib/cjs/index.js
+--- a/lib/cjs/index.js
++++ b/lib/cjs/index.js
+@@ -28817,7 +28817,7 @@
+ 					this.hideParagraphMenu(true);
+ 					return;
+ 				}
+-				this._docSelectionManagerService.textSelection$.pipe((0, rxjs.first)()).subscribe(() => {
++				this._docSelectionManagerService.textSelection$.pipe((0, rxjs.take)(1)).subscribe(() => {
+ 					if (!this._isCursorInActiveParagraph()) this.hideParagraphMenu(true);
+ 				});
+ 			},
+diff --git a/lib/es/index.js b/lib/es/index.js
+--- a/lib/es/index.js
++++ b/lib/es/index.js
+@@ -28789,7 +28789,7 @@
+ 					this.hideParagraphMenu(true);
+ 					return;
+ 				}
+-				this._docSelectionManagerService.textSelection$.pipe(first()).subscribe(() => {
++				this._docSelectionManagerService.textSelection$.pipe(take(1)).subscribe(() => {
+ 					if (!this._isCursorInActiveParagraph()) this.hideParagraphMenu(true);
+ 				});
+ 			},
