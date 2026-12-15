@@ -6,7 +6,7 @@ import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type Dispatch } from 'react';
 import { KnowledgeSourceTag } from '@/components/knowledge/source-tag';
 import { createPortal } from 'react-dom';
-import { Download, Plus, Save, Upload, FileText, Sheet, FileImage, File, FolderOpen, X, History, ChevronDown, MousePointer2, LockKeyhole, Trash2 } from 'lucide-react';
+import { Download, Plus, Save, Upload, FileText, Sheet, Presentation, FileImage, File, FolderOpen, X, History, ChevronDown, MousePointer2, LockKeyhole, Trash2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,7 +29,11 @@ import type { DocumentSelection } from '@/lib/document-selection';
 import type { RoomDocumentSaveRequest } from '@/lib/room-document-save';
 
 function RoomFileIcon({ kind }: { kind: string }) {
-  const Icon = kind === 'SPREADSHEET' || /\.(xlsx?|csv|tsv)$/i.test(kind) ? Sheet : /\.(png|jpe?g|gif|webp)$/i.test(kind) ? FileImage : kind === 'DOCUMENT' || /\.(docx?|txt|md|pdf)$/i.test(kind) ? FileText : File;
+  let Icon = File;
+  if (kind === 'SPREADSHEET' || kind === 'application/vnd.google-apps.spreadsheet' || /\.(xlsx?|csv|tsv)$/i.test(kind)) Icon = Sheet;
+  else if (kind === 'application/vnd.google-apps.presentation') Icon = Presentation;
+  else if (/\.(png|jpe?g|gif|webp)$/i.test(kind)) Icon = FileImage;
+  else if (kind === 'DOCUMENT' || kind === 'application/vnd.google-apps.document' || kind === 'application/pdf' || /\.(docx?|txt|md|pdf)$/i.test(kind)) Icon = FileText;
   return <Icon size={15} className="room-file-icon" aria-hidden="true" />;
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react'
-import { Cloud, ExternalLink } from 'lucide-react'
+import dynamic from 'next/dynamic'
+import { Cloud, ExternalLink, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { driveRequest, pickDriveFile, type DriveFile } from '@/lib/google-picker'
 
@@ -86,13 +87,39 @@ export function GoogleDrive({ room }: { room?: RoomProps }) {
   </section>
 }
 
+const loading = () => <p className="p-5 text-sm text-muted-foreground" role="status">Loading preview…</p>
+const Docs = dynamic(() => import('./room/drive-docs').then(module => module.DriveDocs), { ssr: false, loading })
+const Sheets = dynamic(() => import('./room/drive-sheets').then(module => module.DriveSheets), { ssr: false, loading })
+const Slides = dynamic(() => import('./room/drive-slides').then(module => module.DriveSlides), { ssr: false, loading })
+const Pdf = dynamic(() => import('./room/drive-pdf').then(module => module.DrivePdf), { ssr: false, loading })
+
+function previewFor(file: DriveFile) {
+  switch (file.mimeType) {
+    case 'application/vnd.google-apps.document': return <Docs file={file} />
+    case 'application/vnd.google-apps.spreadsheet': return <Sheets file={file} />
+    case 'application/vnd.google-apps.presentation': return <Slides file={file} />
+    case 'application/pdf': return <Pdf file={file} />
+    default: return null
+  }
+}
+
 export function DrivePreview({ file }: { file: DriveFile }) {
-  return <section id={'file-panel-' + file.id} role="tabpanel" aria-labelledby={'file-tab-' + file.id} className="min-h-0 flex-1 overflow-auto p-6">
-    <div className="mx-auto max-w-3xl">
-      <p className="text-xs text-muted-foreground">Google Drive · Only you · Read-only</p>
-      <h2 className="my-2 text-lg font-semibold break-words">{file.title}</h2>
-      <a className="inline-flex items-center gap-1 text-sm underline" href={file.url} target="_blank" rel="noopener noreferrer">Open in Google Drive <ExternalLink size={14} /></a>
-      <div className="mt-5 border-t pt-5 text-sm leading-6 whitespace-pre-wrap break-words">{file.text === undefined ? 'Preview unavailable. Open the original in Google Drive.' : file.text || 'This document is empty.'}</div>
+  const [revision, setRevision] = useState(0)
+  const preview = previewFor(file)
+  return <section id={'file-panel-' + file.id} role="tabpanel" aria-labelledby={'file-tab-' + file.id} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <header className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b px-4 py-3">
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="text-xs text-muted-foreground">Google Drive · Only you · Read-only</p>
+        <h2 className="truncate text-sm font-semibold" title={file.title}>{file.title}</h2>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <a className="inline-flex items-center gap-1 hover:underline" href={file.url} target="_blank" rel="noopener noreferrer">Open in Google Drive <ExternalLink size={13} /></a>
+        {file.editor && <a className="inline-flex items-center gap-1 hover:underline" href={file.editor.url} target="_blank" rel="noopener noreferrer">Open in Google {file.editor.name} <ExternalLink size={13} /></a>}
+        {preview && <Button variant="ghost" size="icon-sm" aria-label="Refresh preview" title="Refresh preview" onClick={() => setRevision(n => n + 1)}><RefreshCw size={14} /></Button>}
+      </div>
+    </header>
+    <div key={file.id + ':' + revision} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {preview ?? <p className="p-5 text-sm">Preview unavailable. Open the original in Google Drive.</p>}
     </div>
   </section>
 }

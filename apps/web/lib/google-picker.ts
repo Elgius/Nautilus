@@ -1,6 +1,6 @@
-export type DriveFile = { id: string; title: string; mimeType: string; url: string; text?: string }
+export type DriveFile = { id: string; googleId: string; title: string; mimeType: string; url: string; resourceKey?: string; editor?: { name: string; url: string } }
 type PickerConfig = { key: string; appId: string; token: string }
-type PickerResult = { action: string; docs?: { id: string; name: string; mimeType: string; url: string }[] }
+type PickerResult = { action: string; docs?: { id: string; name: string; mimeType: string; url: string; resourceKey?: string }[] }
 interface Builder {
   setDeveloperKey(key: string): Builder
   setAppId(appId: string): Builder
@@ -20,6 +20,32 @@ export async function driveRequest<T>(path: string, method = 'GET'): Promise<T> 
   if (!response.ok || !data) throw new Error(data?.error || 'Could not reach Google Drive.')
   return data
 }
+
+// Keep short-lived credentials out of file metadata, storage and room messages.
+const tokens = new WeakMap<DriveFile, Promise<string>>()
+export function previewToken(file: DriveFile, expired?: string): Promise<string> {
+  const current = tokens.get(file)
+  if (current && !expired) return current
+  if (current && expired) {
+    return current.then(value => {
+      if (value !== expired) return value
+      if (tokens.get(file) === current) tokens.delete(file)
+      return previewToken(file)
+    })
+  }
+  const pending = driveRequest<{ connected: boolean; token?: string }>('picker', 'POST').then(data => {
+    if (!data.connected || !data.token) throw new Error('Reconnect Google Drive in Settings.')
+    return data.token
+  }).catch(error => { tokens.delete(file); throw error })
+  tokens.set(file, pending)
+  return pending
+}
+
+const editors = new Map([
+  ['application/vnd.google-apps.document', { name: 'Docs', path: 'document' }],
+  ['application/vnd.google-apps.spreadsheet', { name: 'Sheets', path: 'spreadsheets' }],
+  ['application/vnd.google-apps.presentation', { name: 'Slides', path: 'presentation' }],
+])
 
 let loading: Promise<void> | undefined
 function loadPicker() {
@@ -64,17 +90,15 @@ export async function pickDriveFile(signal: AbortSignal): Promise<DriveFile | un
     dialog.setVisible(true)
   })
   if (!file) return
-  const fallback = 'https://drive.google.com/open?id=' + encodeURIComponent(file.id)
-  const link = new URL(file.url || fallback)
+  const id = encodeURIComponent(file.id)
+  const resourceKey = file.resourceKey || new URL(file.url || 'https://drive.google.com/').searchParams.get('resourcekey') || undefined
+  const query = resourceKey ? '?resourcekey=' + encodeURIComponent(resourceKey) : ''
+  const editor = editors.get(file.mimeType)
   const selected: DriveFile = {
-    id: 'drive-' + file.id, title: file.name, mimeType: file.mimeType,
-    url: ['https://docs.google.com', 'https://drive.google.com'].includes(link.origin) ? link.href : fallback,
+    id: 'drive-' + file.id, googleId: file.id, title: file.name, mimeType: file.mimeType, resourceKey,
+    url: 'https://drive.google.com/file/d/' + id + '/view' + query,
+    editor: editor && { name: editor.name, url: 'https://docs.google.com/' + editor.path + '/d/' + id + '/edit' + query },
   }
-  if (file.mimeType === 'application/vnd.google-apps.document') {
-    const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(file.id) + '/export?mimeType=text%2Fplain', {
-      headers: { Authorization: 'Bearer ' + config.token }, signal,
-    }).catch(() => null)
-    if (response?.ok) selected.text = await response.text()
-  }
+  tokens.set(selected, Promise.resolve(config.token))
   return selected
 }
