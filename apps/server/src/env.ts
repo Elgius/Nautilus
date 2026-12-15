@@ -18,6 +18,10 @@ export type Bindings = {
   AWS_SESSION_TOKEN?: string
   OFFICE_SERVICE_URL?: string
   OFFICE_SERVICE_TOKEN?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  GOOGLE_PICKER_API_KEY?: string
+  GOOGLE_CLOUD_PROJECT_NUMBER?: string
   OPENAI_API_KEY?: string
   LLM_MODEL?: string
 }

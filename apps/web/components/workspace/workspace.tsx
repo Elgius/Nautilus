@@ -14,6 +14,7 @@ import { AgentPortrait } from "@/components/agents/agent-portrait";
 
 
 import "@/app/documents.css";
+import { GoogleDrive } from "@/components/google-drive";
 import { ThemeSettings } from "@/components/theme-settings";
 import { useWorkspaceSession } from "@/components/auth/workspace-session";
 import { InviteMembers } from "@/components/auth/invite-members";
@@ -573,34 +574,39 @@ export function Workspace({ children }: { children?: ReactNode }) {
             {view === "Settings" && (
               <>
               <PageHeading title="Settings" />
-              <ThemeSettings />
-              <section className="settings-panel">
-                <h2>Workspace details</h2>
-                <p>The home for your people, agents, and shared work.</p>
-                <form onSubmit={saveSettings}>
-                  <label htmlFor="workspace-name">Workspace name</label>
-                  <Input
-                    id="workspace-name"
-                    name="workspace"
-                    defaultValue={workspaceName}
-                    key={workspaceName}
-                    disabled={!canManage || savingSettings}
-                    required
-                    maxLength={48}
-                  />
-                  <label>Workspace plan</label>
-                  <div className="plan-detail">
-                    <ShieldCheck size={20} />
-                    <div>
-                      <strong>Team workspace</strong>
-                      <small>Sample plan</small>
+              <div className="settings-stack">
+                <ThemeSettings />
+                <GoogleDrive />
+                <section className="settings-panel">
+                  <h2>Workspace details</h2>
+                  <form onSubmit={saveSettings}>
+                    <div className="settings-field">
+                      <label htmlFor="workspace-name">Workspace name</label>
+                      <Input
+                        id="workspace-name"
+                        name="workspace"
+                        defaultValue={workspaceName}
+                        key={workspaceName}
+                        disabled={!canManage || savingSettings}
+                        required
+                        maxLength={48}
+                      />
                     </div>
-                  </div>
-                  <Button type="submit" disabled={!canManage || savingSettings}>
-                    {savingSettings ? "Saving…" : "Save changes"}
-                  </Button>
-                </form>
-              </section>
+                    <div className="settings-footer">
+                      <div className="plan-detail" role="group" aria-label="Workspace plan">
+                        <ShieldCheck size={20} aria-hidden="true" />
+                        <div>
+                          <strong>Team workspace</strong>
+                          <small>Sample plan</small>
+                        </div>
+                      </div>
+                      <Button type="submit" disabled={!canManage || savingSettings}>
+                        {savingSettings ? "Saving…" : "Save changes"}
+                      </Button>
+                    </div>
+                  </form>
+                </section>
+              </div>
               </>
             )}
             </>}
