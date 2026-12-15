@@ -80,7 +80,7 @@ function KnowledgeBucket({ organizationId, userId, scope, canManage }: { organiz
       <span className="knowledge-emblem"><BookOpen size={23} aria-hidden="true" /></span>
       <h3>No tagged sources yet</h3>
       <p>Open a room and choose <strong>Knowledge</strong> on a saved document or message to add it here.</p>
-      <Link className="knowledge-source-link knowledge-browse" href="/?view=Rooms">Browse rooms<ArrowUpRight size={15} aria-hidden="true" /></Link>
+      <Link className="knowledge-source-link knowledge-browse" href="/workspace?view=Rooms">Browse rooms<ArrowUpRight size={15} aria-hidden="true" /></Link>
     </div>}
     {sources.length > 0 && <div className="knowledge-source-list">{sources.map((source) => <article key={source.id} className="knowledge-source">
       <div className="knowledge-source-row">

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Download, FileText, Trash2, Info, ChevronDown, Save } from 'lucide-react';
+import { Download, Trash2, Info, ChevronDown, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { downloadBlob } from '@/lib/office-content';
 import { localPreviewType, type LocalRoomFile } from '@/lib/local-room-files';
@@ -34,7 +34,6 @@ export function LocalRoomFilePreview({ entry, onRemove, active, actionsContainer
   }, [file, kind]);
   return <section className="flex min-h-0 flex-1 flex-col overflow-auto" aria-label={`Local file ${file.name}`}>
     {active && actionsContainer && createPortal(<div className="room-document-toolbar">
-      <div className="room-active-file"><FileText size={15} /><strong title={file.name}>{file.name}</strong></div>
       <Button variant="ghost" size="sm" className="room-local-badge" onClick={() => setDetailsOpen(true)} aria-label="Local file details"><Info size={13} />Local file</Button>
       <DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="sm" />} aria-label="File menu">File<ChevronDown size={12} /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">

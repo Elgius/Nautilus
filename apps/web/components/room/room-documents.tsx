@@ -63,6 +63,11 @@ export function RoomDocuments({ dirtyDocumentIds, navigationContainer, actionsCo
   const selected = documents.find((document) => document.id === selectedId);
   const selectedLocalFile = localFiles.find((entry) => entry.id === selectedId);
   const selectedAttachment = attachments.find((attachment) => attachment.id === selectedId);
+  useEffect(() => {
+    const activeTab = navigationContainer?.querySelector('.room-file-tab[data-active="true"]');
+    activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [navigationContainer, selectedId]);
+
   const refreshAttachments = useCallback(async () => {
     const result = await roomRequest<{ attachments: RoomAttachment[] }>(organizationId, `/${encodeURIComponent(roomId)}/attachments`);
     setAttachments(result.attachments);
@@ -156,7 +161,7 @@ export function RoomDocuments({ dirtyDocumentIds, navigationContainer, actionsCo
       </div>
       <Button type="button" variant="ghost" size="sm" aria-label="Browse room files" onClick={() => { setFileSearch(''); setLibraryOpen(true); void refreshAttachments().catch((error) => setAttachmentError(errorMessage(error))); }}><FolderOpen size={15} /><span className="room-nav-button-label">Files</span></Button>
       <Button type="button" variant="ghost" size="sm" disabled={work.readOnly} onClick={() => { setError(''); setCreateOpen(true); }}><Plus size={14} />New</Button>
-      <Button type="button" variant="ghost" size="sm" onClick={() => { dispatchFiles({ type: 'upload-dialog', open: true }); }} disabled={localFiles.length >= MAX_LOCAL_FILES}><Upload size={14} />Upload files</Button>
+      <Button type="button" variant="ghost" size="sm" aria-label="Upload files" onClick={() => { dispatchFiles({ type: 'upload-dialog', open: true }); }} disabled={localFiles.length >= MAX_LOCAL_FILES}><Upload size={14} /><span className="room-nav-button-label">Upload files</span></Button>
       <GoogleDrive room={{
         onPick(file) {
           setDriveFiles(previous => [...previous.filter(entry => entry.id !== file.id), file]);
@@ -252,7 +257,6 @@ function SavedRoomAttachment({ attachment, organizationId, roomId, actionsContai
   }
   return <section className="p-5" aria-label={`Saved file ${attachment.filename}`}>
     {actionsContainer && createPortal(<div className="room-document-toolbar">
-      <div className="room-active-file"><RoomFileIcon kind={attachment.filename} /><strong>{attachment.filename}</strong></div>
       <span role="status" className="room-save-status">Saved to room</span>
       <Button size="sm" onClick={download} disabled={busy}><Download size={14} />Download original</Button>
       <Button size="sm" variant="ghost" onClick={remove} disabled={busy || readOnly}><Trash2 size={14} />Delete from room</Button>
@@ -575,7 +579,6 @@ function RoomDocumentEditor({ actionsContainer, active, organizationId, roomId, 
   const isDoc = document.kind === 'DOCUMENT';
   return <div className="room-document-editor">
     {active && actionsContainer && createPortal(<div className="room-document-toolbar">
-      <div className="room-active-file"><RoomFileIcon kind={document.kind} /><strong title={document.title}>{document.title}</strong></div>
       <span className="room-save-status" role="status" title={!storageConfigured ? 'Room saving is unavailable. Export a copy to keep your work.' : undefined}>{previewing ? 'Agent writing · draft preview' : readOnly ? 'Read-only' : saving ? 'Saving…' : dirty ? 'Unsaved changes' : versionId ? 'Saved' : 'Not saved'}</span>
       <KnowledgeSourceTag organizationId={organizationId} roomId={roomId} documentId={document.id} disabled={!versionId || previewing} />
       <DropdownMenu>

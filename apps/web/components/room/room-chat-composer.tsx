@@ -1,8 +1,9 @@
 "use client";
 
+import { Popover } from "@base-ui/react/popover";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Brain, FileText, LockKeyhole, Plus, X } from "lucide-react";
+import { ArrowUp, SlidersHorizontal, Keyboard, ListChecks, TextAlignStart, FileSearch, FileText, LockKeyhole, Plus, X } from "lucide-react";
 import { RoomChatEditor, type RoomChatEditorHandle } from "./room-chat-editor";
 import { RoomAgentAvatar } from "./room-agent-avatar";
 import { InputBox } from "./input-box";
@@ -29,6 +30,11 @@ type Props = {
   invokeAgent: (agent: RoomAgentOption, instruction: string, mode?: AgentRunMode, options?: Pick<HubOptions, 'knowledge' | 'reasoning'>) => boolean | Promise<boolean>;
   sendTyping: (recipientUserId: string) => void;
 };
+const promptShortcuts = [
+  { label: 'Summarize', icon: TextAlignStart },
+  { label: 'Next steps', icon: ListChecks },
+  { label: 'Review file', icon: FileSearch },
+];
 const reasoningLevels = ["Low", "Medium", "High"];
 
 export function RoomChatComposer({ members = [], preferenceKey, selection, onClearSelection, suggestions = defaultRoomSuggestions, pendingQuestion, canSend, agents, agentsLoading, agentBusy, sendMessage, invokeAgent, sendTyping }: Props) {
@@ -123,11 +129,14 @@ export function RoomChatComposer({ members = [], preferenceKey, selection, onCle
     <div hidden={questionOpen}>
     <form onSubmit={submit} className="room-prompt-form">
     <div role="group" aria-label="Suggested prompts" className="room-chat-suggestions scroll-fade-x">
-      {suggestions.map((suggestion) => <Button key={suggestion} type="button" variant="outline" size="sm" className="shrink-0" onClick={() => {
+      {suggestions.map((suggestion) => {
+        const shortcut = promptShortcuts[defaultRoomSuggestions.indexOf(suggestion)];
+        return <Button key={suggestion} title={suggestion} type="button" variant="outline" size="sm" className="shrink-0" onClick={() => {
         // UI preview only: suggestions edit the current draft without sending or typing events.
         setDraft(suggestion);
         setDismissed(false); editor.current?.focus();
-      }}>{suggestion}</Button>)}
+      }}>{shortcut ? <><shortcut.icon size={14} />{shortcut.label}</> : suggestion}</Button>;
+      })}
     </div>
     <input ref={fileInput} type="file" multiple hidden aria-label="Choose local attachments" onChange={(event) => {
       const files = Array.from(event.currentTarget.files ?? []).map((file) => ({ id: crypto.randomUUID(), file }));
@@ -172,32 +181,51 @@ export function RoomChatComposer({ members = [], preferenceKey, selection, onCle
           setDraft(next); setActive(0); setDismissed(false);
           if (recipient) sendTyping(recipient.id);
         }} onKeyDown={keyDown} />
-      <InputGroupAddon align="block-end" className="room-composer-footer flex-wrap">
-        {!recipient && selected && <div role="group" aria-label="Agent request mode" className="flex shrink-0">
-          <Button type="button" size="xs" variant={mode === 'read' ? 'secondary' : 'ghost'} aria-pressed={mode === 'read'} disabled={preparing} onClick={() => setMode('read')}>Ask</Button>
-          <Button type="button" size="xs" variant={mode === 'write' ? 'secondary' : 'ghost'} aria-pressed={mode === 'write'} disabled={preparing} onClick={() => setMode('write')}>Work</Button>
-        </div>}
-        <InputGroupButton variant="outline" size="icon-sm" className="rounded-full" aria-label="Attach files" title="Attach files · local preview only" onClick={() => fileInput.current?.click()}><Plus size={17} /></InputGroupButton>
-        {selected && !recipient && <RoomAgentAvatar agent={selected} />}
-        <ChoiceMenu id={agentPickerId} label="Personal agent" className="room-reasoning-trigger max-w-36" value={selected?.id ?? ''}
-          placeholder={agentsLoading ? 'Loading agents…' : agents.length ? 'Choose agent' : 'No agents'}
-          disabled={!!recipient || preparing || !agents.length}
-          options={agents.map(agent => ({ value: agent.id, label: agent.name }))}
-          onValueChange={id => {
-            setAgentId(id);
-            try { if (preferenceKey) window.localStorage.setItem(preferenceKey, id); } catch { /* Session selection remains available. */ }
-          }} />
-        <ChoiceMenu label="Reasoning effort" title="Reasoning effort" className="room-reasoning-trigger" icon={<Brain size={14} />} value={reasoning} onValueChange={setReasoning} disabled={!!recipient} options={reasoningLevels.map((value) => ({ value, label: value }))} />
-        <InputGroupButton variant="default" size="icon-sm" className="ml-auto rounded-full" type="submit" disabled={preparing || !canSend || attachments.length > 0 || !draft.trim() || Boolean(mention) || (!recipient && (!selected || agentBusy))} aria-label={recipient ? 'Send direct message' : 'Send private instruction'} aria-describedby={needsRecipient ? recipientNoteId : undefined}><ArrowUp size={17} /></InputGroupButton>
+      <InputGroupAddon align="block-end" className="room-composer-footer">
+        <InputGroupButton size="icon-sm" aria-label="Attach files" title="Attach files · local preview only" onClick={() => fileInput.current?.click()}>
+          <Plus size={16} />
+        </InputGroupButton>
+        {!recipient && <>
+          <ChoiceMenu id={agentPickerId} label="Personal agent" className="room-agent-trigger"
+            title={selected?.name} icon={selected && <RoomAgentAvatar agent={selected} />}
+            value={selected?.id ?? ''} placeholder={agentsLoading ? 'Loading agents…' : agents.length ? 'Choose agent' : 'No agents'}
+            disabled={preparing || !agents.length}
+            options={agents.map(agent => ({ value: agent.id, label: agent.name }))}
+            onValueChange={id => {
+              setAgentId(id);
+              try { if (preferenceKey) window.localStorage.setItem(preferenceKey, id); } catch { /* Session selection remains available. */ }
+            }} />
+          {selected && <div role="group" aria-label="Agent request mode" className="room-request-mode">
+            <Button type="button" size="xs" variant="ghost" aria-pressed={mode === 'read'} disabled={preparing} onClick={() => setMode('read')}>Ask</Button>
+            <Button type="button" size="xs" variant="ghost" aria-pressed={mode === 'write'} disabled={preparing} onClick={() => setMode('write')}>Work</Button>
+          </div>}
+          <ChoiceMenu label="Reasoning effort" title={`Reasoning effort: ${reasoning}`} className="room-reasoning-trigger"
+            icon={<SlidersHorizontal size={16} />} value={reasoning} onValueChange={setReasoning}
+            options={reasoningLevels.map(value => ({ value, label: value }))} />
+        </>}
+        <InputGroupButton variant="default" size="icon-sm" className="ml-auto rounded-full" type="submit" disabled={preparing || !canSend || attachments.length > 0 || !draft.trim() || Boolean(mention) || (!recipient && (!selected || agentBusy))} aria-label={recipient ? 'Send direct message' : 'Send private instruction'} aria-describedby={needsRecipient ? recipientNoteId : undefined}><ArrowUp size={16} /></InputGroupButton>
       </InputGroupAddon>
     </InputGroup>
     {submitError && <p role="alert" className="room-local-note">{submitError}</p>}
+    <div className="room-composer-help">
     {needsRecipient && <p id={recipientNoteId} className="room-local-note">
       {agentsLoading ? 'Loading personal agents…' : agents.length ? 'Choose an agent to enable Send.' : 'No personal agents are available.'} Type @ to message a room member.
     </p>}
-    <p className="room-local-note">Enter to send or continue a list · Enter on an empty item to end the list · Shift + Enter for a new line · Start lists with - / * / 1. / 1) and a space</p>
-    {attachments.length > 0 && <p id={attachmentNoteId} role="status" className="room-local-note">Files stay on this device. Remove attachments to send a text message.</p>}
     {!needsRecipient && <p className="room-local-note">{recipient ? `Only you and ${recipient.name} can see this message.` : 'Messages go privately to your agent. Type @ to message a room member.'}</p>}
+      <Popover.Root>
+        <Popover.Trigger className="room-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><Keyboard size={16} /></Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner side="top" align="end" sideOffset={6} className="z-50">
+            <Popover.Popup className="room-shortcut-guide" aria-label="Keyboard shortcuts">
+              <p><kbd>Enter</kbd> sends a message. <kbd>Shift + Enter</kbd> starts a new line.</p>
+              <p>Start a list with <kbd>-</kbd>, <kbd>*</kbd>, <kbd>1.</kbd> or <kbd>1)</kbd> and a space. Enter continues the list or ends it on an empty item.</p>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+    </div>
+    {attachments.length > 0 && <p id={attachmentNoteId} role="status" className="room-local-note">Files stay on this device. Remove attachments to send a text message.</p>}
+
     </form>
     </div>
   </>;

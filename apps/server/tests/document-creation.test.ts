@@ -66,8 +66,37 @@ test('agent document creation persists title hierarchy and spacing without expli
   expect(snapshot.body.paragraphs).toHaveLength(4)
   expect(snapshot.body.paragraphs[0].paragraphStyle).toMatchObject({ namedStyleType: 2, keepNext: 1 })
   expect(snapshot.body.paragraphs[2].paragraphStyle).toMatchObject({ namedStyleType: 4, outlineLevel: 0 })
-  expect(snapshot.body.textRuns.map(({ ts }: { ts: object }) => ts)).toEqual([{ bl: 1, fs: 26 }, { fs: 12 }, { bl: 1, fs: 20 }, { fs: 12 }])
-  expect(snapshot.documentStyle.defaultParagraphStyle).toMatchObject({ spaceBelow: { v: 8 } })
+  const body = { ff: 'Arial', fs: 12, cl: { rgb: '#243342' } }
+  expect(snapshot.body.textRuns.map(({ ts }: { ts: object }) => ts)).toEqual([
+    { ff: 'Arial', bl: 1, fs: 28, cl: { rgb: '#142D45' } }, body,
+    { ff: 'Arial', bl: 1, fs: 20, cl: { rgb: '#086561' } }, body,
+  ])
+  expect(snapshot.documentStyle.defaultParagraphStyle).toMatchObject({ lineSpacing: 1.2, spaceBelow: { v: 8 } })
+})
+
+test('metadata and lead stay outside the outline and custom styles preserve heading structure', () => {
+  const { snapshot } = creationContent(parseCreation({ ...input, paragraphs: [
+    { text: 'By Lee', role: 'metadata' },
+    { text: 'Approve the pilot.', role: 'lead' },
+    { text: 'Evidence', role: 'heading' },
+    { text: 'Results', role: 'subheading', style: { fontFamily: 'Georgia', color: '#123456', bold: false } },
+  ] }), 'doc')
+  expect(snapshot.body).toMatchObject({
+    paragraphs: [
+      { paragraphStyle: { keepNext: 1, spaceBelow: { v: 10 } } },
+      { paragraphStyle: { spaceAbove: { v: 0 }, spaceBelow: { v: 12 } } },
+      { paragraphStyle: { outlineLevel: 0, spaceAbove: { v: 18 }, keepNext: 1 } },
+      { paragraphStyle: { namedStyleType: 5, outlineLevel: 1, keepNext: 1 } },
+    ],
+    textRuns: [
+      { ts: { fs: 10, cl: { rgb: '#526578' } } },
+      { ts: { fs: 14, cl: { rgb: '#344F66' } } },
+      { ts: { fs: 18, bl: 1 } },
+      { ts: { fs: 14, ff: 'Georgia', bl: 0, cl: { rgb: '#123456' } } },
+    ],
+  })
+  expect(snapshot.body).not.toHaveProperty('paragraphs.0.paragraphStyle.outlineLevel')
+  expect(snapshot.body).not.toHaveProperty('paragraphs.1.paragraphStyle.outlineLevel')
 })
 
 test('plain layout and explicit body role disable inferred title formatting', () => {
