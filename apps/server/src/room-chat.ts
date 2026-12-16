@@ -54,7 +54,7 @@ export class RoomChat extends DurableObject<Bindings> {
         await this.withDatabase((db) => archiveAgentRun(db, identity, job))
         if (!identity.scheduledDeliveryId && job.source !== 'scheduled' && job.status === 'complete' && !job.question && job.reply.trim()) {
           const { organizationId, roomId, userId } = identity
-          await queueDreamerTurn(this.env, { organizationId, roomId, userId, turnId: job.id })
+          await queueDreamerTurn(this.env, { organizationId, roomId, userId, turnId: job.id }).catch(() => console.error('Dreamer wake failed. Chat remains queued.'))
         }
       },
       profile: (identity, agentId) => this.withDatabase(async (db) => {

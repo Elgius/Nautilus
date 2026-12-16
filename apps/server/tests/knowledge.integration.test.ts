@@ -1,5 +1,8 @@
 import { DREAMER_OFFLINE_MS, recordPresence, reviewAt } from '../src/knowledge/dreamer/presence'
-import { dreamerHistory, processDreamerTurn, undoDreamerCorrection } from '../src/knowledge/dreamer/review'
+import { dueAccounts } from '../src/knowledge/dreamer/recovery'
+import { claim, reconcile, renew } from '../src/knowledge/dreamer/queue'
+import { control, dashboard } from '../src/knowledge/dreamer/dashboard'
+import { correctionSource, dreamerHistory, processNext, undoDreamerCorrection } from '../src/knowledge/dreamer/review'
 import { MockLanguageModelV4 } from 'ai/test'
 import { editMemory, listMemories, processMemoryTurn, recallMemories, setMemoryEnabled } from '../src/knowledge/memory'
 import { queueTaggedSource } from '../src/knowledge/dispatch'
@@ -195,9 +198,10 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
       } })
       return { ...identity, roomId: room, turnId }
     }
-    const dream = await savedCorrectionChat()
-    expect(await processDreamerTurn(db, env, dream, () => { throw new Error('Offline grace period was bypassed') })).toBe('defer')
+    await savedCorrectionChat()
+    expect(await processNext(db, env, owner, () => { throw new Error('Offline grace period was bypassed') })).toBe('defer')
     async function expirePresence() {
+      await client.dreamerJob.updateMany({ where: { ...identity, state: 'waiting' }, data: { nextAt: new Date() } })
       await client.dreamerPresence.update({ where: { userId: owner }, data: { tabs: {}, offlineSince: new Date(Date.now() - DREAMER_OFFLINE_MS - 1000) } })
     }
     const propose = (quote: string, duringReview?: () => Promise<unknown>, kind: 'correct' | 'update' | 'add' = 'correct') => new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
@@ -213,36 +217,43 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
       }
     } })
     await expirePresence()
-    expect(await processDreamerTurn(db, env, dream, () => propose(correction, () =>
-      recordPresence(db, owner, { tabId: crypto.randomUUID(), sequence: 1, active: true })))).toBe('defer')
+    expect(await processNext(db, env, owner, () => propose('Fabricated evidence.', () =>
+      recordPresence(db, owner, { tabId: crypto.randomUUID(), sequence: 1, active: true })))).toBe('complete')
     expect((await listMemories(db, identity))[0]?.text).toBe('Use ISO dates.')
     expect(await dreamerHistory(db, identity)).toEqual([])
 
     await expirePresence()
-    expect(await processDreamerTurn(db, env, dream, () => propose(correction, () =>
+    await savedCorrectionChat()
+    expect(await processNext(db, env, owner, () => propose(correction, () =>
       client.roomMember.delete({ where: sourceMembership })))).toBe('complete')
     await client.roomMember.create({ data: { organizationId: org, roomId: room, organizationMemberId: owner, role: 'OWNER' } })
     expect((await listMemories(db, identity))[0]?.text).toBe('Use ISO dates.')
 
-    expect(await processDreamerTurn(db, env, await savedCorrectionChat(), () => propose('Fabricated evidence.'))).toBe('complete')
+    await savedCorrectionChat()
+    expect(await processNext(db, env, owner, () => propose('Fabricated evidence.'))).toBe('complete')
     expect((await listMemories(db, identity))[0]?.text).toBe('Use ISO dates.')
-    const supported = await savedCorrectionChat()
-    expect(await processDreamerTurn(db, env, supported, () => propose(correction))).toBe('complete')
+    await savedCorrectionChat()
+    expect(await processNext(db, env, owner, () => propose(correction))).toBe('complete')
     expect((await listMemories(db, identity))[0]?.text).toBe(correction)
     const historyBeforeUndo = await dreamerHistory(db, identity)
     expect(historyBeforeUndo[0]).toMatchObject({ quote: correction, previousText: 'Use ISO dates.', canUndo: true })
     expect(await dreamerHistory(db, { ...identity, userId: teammate })).toEqual([])
     expect(await undoDreamerCorrection(db, identity, historyBeforeUndo[0].id)).toBe(true)
     expect((await listMemories(db, identity))[0]?.text).toBe('Use ISO dates.')
-    expect(await processDreamerTurn(db, env, supported, () => { throw new Error('Dreamer reprocessed the same turn') })).toBe('complete')
+    expect(await processNext(db, env, owner, () => { throw new Error('Dreamer reprocessed the same turn') })).toBe('defer')
 
     const detail = 'From now on, use DD/MM/YYYY in invoices and reports.'
     const addition = 'Always use plain-text headings in my reports.'
     const otherDay = 'Yesterday-only content must stay outside this review.'
     await savedCorrectionChat(otherDay, new Date(now - 86_400_000))
+    // The undone memory stays protected. Use a different memory for a later update.
+    const reportMemory = await client.agentMemory.create({ data: {
+      ...identity, key: 'report-dates', text: 'Use local dates for reports.', quote: 'Use local dates for reports.',
+      sourceTurnId: turn.turnId, sourceRoomId: room, sourceCompletedAt: new Date(now - 60_000),
+    } })
     const later = new Date(Date.now() + 2000)
-    const updateTurn = await savedCorrectionChat(detail, later)
-    const addTurn = await savedCorrectionChat(addition, new Date(later.getTime() + 1))
+    await savedCorrectionChat(detail, later)
+    await savedCorrectionChat(addition, new Date(later.getTime() + 1))
     const dailyModel = new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
       const input = JSON.parse(prompt.find((entry) => entry.role === 'user')?.content.find((entry) => entry.type === 'text')?.text ?? '{}')
       const indexOf = (text: string) => input.chats.findIndex((entry: { text: string }) => entry.text === text)
@@ -256,17 +267,88 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
         finishReason: { unified: 'stop', raw: undefined },
         content: [{ type: 'text', text: JSON.stringify({ changes: [
           { kind: 'update', memoryId: dreamMemory.id, chat: indexOf(detail), quote: detail },
+          { kind: 'update', memoryId: reportMemory.id, chat: indexOf(detail), quote: detail },
           { kind: 'add', key: 'plain-text-headings', chat: indexOf(addition), quote: addition },
         ] }) }],
       }
     } })
-    expect(await processDreamerTurn(db, env, updateTurn, () => dailyModel)).toBe('complete')
+    expect(await processNext(db, env, owner, () => dailyModel)).toBe('complete')
     expect((await listMemories(db, identity)).map((memory) => memory.text)).toEqual(expect.arrayContaining([detail, addition]))
-    expect(await processDreamerTurn(db, env, addTurn, () => { throw new Error('A reviewed daily batch ran twice') })).toBe('complete')
+    expect(await processNext(db, env, owner, () => { throw new Error('A reviewed daily batch ran twice') })).toBe('defer')
+    expect((await client.agentMemory.findUniqueOrThrow({ where: { id: dreamMemory.id } })).text).toBe('Use ISO dates.')
     const additionHistory = (await dreamerHistory(db, identity)).find((item) => item.kind === 'add')
     expect(additionHistory).toMatchObject({ quote: addition, canUndo: true })
+    expect((await correctionSource(db, identity, additionHistory!.id))?.text).toBe(addition)
+    expect(await correctionSource(db, { ...identity, userId: teammate }, additionHistory!.id)).toBeNull()
     expect(await undoDreamerCorrection(db, identity, additionHistory!.id)).toBe(true)
     expect((await listMemories(db, identity)).map((memory) => memory.text)).not.toContain(addition)
+
+    // Hub reservations do not queue until finalized. Simulate losing the handoff.
+    const agent = await client.agent.create({ data: { organizationId: org, createdByUserId: owner, name: 'Dreamer', nameKey: 'dreamer', role: 'Test' } })
+    const conversationId = crypto.randomUUID(), hubId = crypto.randomUUID()
+    await client.hubConversation.create({ data: { ...identity, id: conversationId, agentId: agent.id } })
+    await client.hubTurn.create({ data: { ...identity, conversationId, id: hubId, prompt: 'Please use simple headings.', reply: '', claimToken: crypto.randomUUID() } })
+    const jobScope = { ...identity, turnId: hubId }
+    expect(await client.dreamerJob.count({ where: jobScope })).toBe(0)
+    await client.hubTurn.updateMany({ where: { ...identity, id: hubId }, data: { claimToken: null, reply: 'OK.' } })
+    expect(await client.dreamerJob.count({ where: jobScope })).toBe(1)
+    await client.dreamerJob.deleteMany({ where: jobScope })
+    expect(await reconcile(db, identity)).toBe(1)
+    expect(await reconcile(db)).toBe(0)
+    const schedule = { idleMinutes: 15, offlineMinutes: 5, maxWaitHours: 24 }
+    await control(db, identity, { action: 'settings', paused: true, ...schedule })
+    expect(await claim(db, owner)).toBeUndefined()
+    expect(await dueAccounts(db)).not.toContainEqual({ userId: owner })
+    await expect(control(db, identity, { action: 'now' })).rejects.toThrow('resume Dreamer')
+    await control(db, identity, { action: 'settings', paused: false, ...schedule })
+    expect(await control(db, identity, { action: 'now' })).toBe(1)
+    const claims = await Promise.all([claim(db, owner), claim(db, owner)])
+    expect(claims.filter(Boolean)).toHaveLength(1)
+    const stale = claims.find(Boolean)!
+    await client.dreamerRun.update({ where: { id: stale.run.id }, data: { leaseUntil: new Date(0) } })
+    expect(await renew(db, stale.run.id)).toBe(false)
+    expect(await dueAccounts(db)).toContainEqual({ userId: owner })
+    expect(await claim(db, owner)).toBeUndefined()
+    expect((await dashboard(db, identity)).counts.retry).toBe(1)
+    expect(await control(db, identity, { action: 'retry' })).toBe(1)
+    expect(await processNext(db, env, owner, () => { throw new Error('private configuration') })).toBe('failed')
+    const report = await dashboard(db, identity)
+    expect(report.counts.needs_attention).toBe(1)
+    expect(JSON.stringify(report)).not.toContain('private configuration')
+    expect((await dashboard(db, { ...identity, userId: teammate })).runs).toHaveLength(0)
+    await control(db, identity, { action: 'retry' })
+    expect(await processNext(db, env, owner, () => propose('Please use simple headings.', async () => {
+      await recordPresence(db, owner, { tabId: mainTab, sequence: 5, active: true })
+    }, 'add'))).toBe('complete')
+    expect((await listMemories(db, identity)).some(m => m.text === 'Please use simple headings.')).toBe(true)
+    expect((await dashboard(db, identity)).counts.needs_attention).toBeUndefined()
+    expect(await reconcile(db, identity)).toBe(0)
+
+    // A model timeout, then invalid JSON, must leave the same job recoverable.
+    const crash = await savedCorrectionChat()
+    const scope = { ...identity, turnId: crash.turnId }
+    const malformed = () => new MockLanguageModelV4({ doGenerate: async () => ({
+      usage: { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+        outputTokens: { total: 1, text: 1, reasoning: undefined } }, warnings: [],
+      finishReason: { unified: 'stop', raw: undefined },
+      content: [{ type: 'text', text: '{' }],
+    }) })
+    await control(db, identity, { action: 'now' })
+    expect(await processNext(db, env, owner, () => new MockLanguageModelV4({ doGenerate: async () => {
+      throw Object.assign(new Error('private prompt'), { name: 'TimeoutError' })
+    } }))).toBe('failed')
+    expect(await client.dreamerJob.findFirst({ where: scope })).toMatchObject({ state: 'retry', lastError: 'timeout' })
+    await client.dreamerJob.updateMany({ where: scope, data: { nextAt: new Date(0) } })
+    expect(await processNext(db, env, owner, malformed)).toBe('failed')
+    expect(await client.dreamerJob.findFirst({ where: scope })).toMatchObject({ state: 'retry', lastError: 'invalid_output', failures: 2 })
+    await control(db, identity, { action: 'retry' })
+    expect(await processNext(db, env, owner, () => propose(correction, () => control(db, identity, {
+      action: 'settings', paused: true, ...schedule,
+    })))).toBe('complete')
+    expect(await client.dreamerJob.findFirst({ where: scope })).toMatchObject({ state: 'pending' })
+    await control(db, identity, { action: 'settings', paused: false, ...schedule })
+    expect(await processNext(db, env, owner, () => propose(correction, () => setMemoryEnabled(db, identity, false)))).toBe('complete')
+    expect(await client.dreamerJob.findFirst({ where: scope })).toMatchObject({ state: 'skipped' })
 
     // Losing access also hides already-generated knowledge, including history.
     await client.roomMember.delete({ where: { roomId_organizationMemberId: { roomId: room, organizationMemberId: owner } } })

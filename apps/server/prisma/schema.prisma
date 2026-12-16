@@ -125,6 +125,9 @@ model Organization {
 
 model Member {
   dreamerReviews DreamerReview[]
+  dreamerJobs DreamerJob[]
+  dreamerRuns DreamerRun[]
+  dreamerSettings DreamerSettings?
   hubConversations HubConversation[]
   id             String       @id
   organizationId String
@@ -784,6 +787,7 @@ model HubConversation {
 }
 
 model HubTurn {
+  dreamerEligible Boolean @default(true)
   organizationId String
   userId         String
   id             String @db.Uuid
@@ -805,6 +809,7 @@ model HubTurn {
 
 // Owner-private run archive, independent of the room chat's rolling history.
 model AgentActivityRun {
+  dreamerEligible Boolean @default(true)
   organizationId String
   roomId String
   userId String
@@ -902,6 +907,8 @@ model DreamerReview {
 }
 
 model DreamerCorrection {
+  runId String? @db.Uuid
+  run DreamerRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
   kind                String   @default("correct")
   id                  String   @id @default(uuid())
   memoryId            String
@@ -918,4 +925,76 @@ model DreamerCorrection {
   memory              AgentMemory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
   @@index([memoryId, appliedAt], map: "dreamerCorrection_memory_applied_idx")
   @@map("dreamerCorrection")
+}
+
+model DreamerSettings {
+  organizationId String
+  userId         String
+  paused         Boolean @default(false)
+  idleMinutes    Int @default(15)
+  offlineMinutes Int @default(5)
+  maxWaitHours   Int @default(24)
+  member         Member @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+  @@id([organizationId, userId])
+  @@map("dreamerSettings")
+}
+
+model DreamerJob {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String
+  userId         String
+  turnKey        String
+  roomId         String?
+  turnId         String
+  sourceAt       DateTime @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  state          String @default("pending")
+  trigger        String @default("auto")
+  failures       Int @default(0)
+  lastError      String?
+  nextAt         DateTime @default(now()) @db.Timestamptz(3)
+  completedAt    DateTime? @db.Timestamptz(3)
+  leaseId        String? @db.Uuid
+  offset         Int @default(0)
+  attempts       DreamerAttempt[]
+  member         Member @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+  @@unique([organizationId, userId, turnKey])
+  @@index([state, nextAt])
+  @@index([userId, state, nextAt])
+  @@index([leaseId])
+  @@map("dreamerJob")
+}
+
+model DreamerRun {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String
+  userId         String
+  trigger        String
+  state          String @default("processing")
+  startedAt      DateTime @default(now()) @db.Timestamptz(3)
+  leaseUntil     DateTime @db.Timestamptz(3)
+  finishedAt     DateTime? @db.Timestamptz(3)
+  queueMs        BigInt
+  modelMs        Int?
+  tokens         Int?
+  error          String?
+  outcomes       Json @default("[]")
+  attempts       DreamerAttempt[]
+  changes        DreamerCorrection[]
+  member         Member @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+  @@index([organizationId, userId, startedAt])
+  @@index([state, leaseUntil])
+  @@map("dreamerRun")
+}
+
+model DreamerAttempt {
+  runId    String @db.Uuid
+  jobId    String @db.Uuid
+  number   Int
+  outcome  String @default("processing")
+  run      DreamerRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  job      DreamerJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  @@id([runId, jobId])
+  @@index([jobId])
+  @@map("dreamerAttempt")
 }
