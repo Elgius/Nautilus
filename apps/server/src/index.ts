@@ -1,3 +1,4 @@
+import { recoverDreamer } from './knowledge/dreamer/recovery'
 import { googleDrive } from './google-drive'
 import { agentHub } from './agent-hub/routes'
 import { personalAgentScope } from './personal-agents'
@@ -238,5 +239,6 @@ app.onError(handleApiError)
 export default Object.assign(app, {
   scheduled(_controller: ScheduledController, env: Bindings, ctx: ExecutionContext) {
     ctx.waitUntil(runScheduler(env))
+    if (Math.floor(_controller.scheduledTime / 60_000) % 5 === 0) ctx.waitUntil(recoverDreamer(env))
   },
 })

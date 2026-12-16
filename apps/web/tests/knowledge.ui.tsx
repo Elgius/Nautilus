@@ -34,7 +34,12 @@ Object.assign(globalThis, { fetch: async (input: string, init?: RequestInit) => 
   requests.push({ path: url.pathname + url.search, method, body });
   const scope = (body?.scope ?? url.searchParams.get('scope')) as KnowledgeScope;
   if (url.pathname === '/api/dreamer/presence') return new Response(null, { status: 204 });
-  if (url.pathname.endsWith('/dreamer')) return Response.json({ corrections: [dreamerCorrection] });
+  if (url.pathname.endsWith('/dreamer')) return method === 'POST' ? Response.json({ count: 1 }) : Response.json({
+    configured: true, corrections: [dreamerCorrection], counts: { pending: 1, retry: 1 }, enabled: true,
+    settings: { paused: false, idleMinutes: 15, offlineMinutes: 5, maxWaitHours: 24 },
+    reviewed: 2, changes: 1, runs: [{ id: 'review', state: 'completed', trigger: 'idle', startedAt: dreamerCorrection.appliedAt,
+      attempts: [{ number: 1, outcome: 'completed' }], outcomes: [], queueMs: 0 }],
+  });
   if (method === 'POST' && url.pathname.endsWith('/dreamer/dream-correction/undo')) {
     dreamerCorrection.undoneAt = '2026-11-29T11:00:00Z';
     dreamerCorrection.canUndo = false;
@@ -82,7 +87,12 @@ try {
   assert.doesNotMatch(container.textContent!, /Use ISO dates/);
   assert.match(container.textContent!, /PRIVATE FINDING/);
   await click('Dreamer');
-  assert.match(container.textContent!, /Dreamer memory review/);
+  assert.match(container.textContent!, /Review history/);
+  assert.match(container.textContent!, /No changes/);
+  for (const [button, action] of [['Dream now', 'now'], ['Retry failed', 'retry'], ['Pause', 'settings'], ['Review missed chats', 'recover']]) {
+    await click(button);
+    assert.ok(requests.some(request => request.method === 'POST' && request.body?.action === action));
+  }
   assert.match(container.textContent!, /From now on, use DD\/MM\/YYYY/);
   await click('Undo change');
   assert.match(container.textContent!, /Undone/);

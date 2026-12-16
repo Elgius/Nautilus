@@ -1,3 +1,4 @@
+import { lockPresence } from './dreamer/presence'
 import { authorizedHubHistory } from '../agent-hub/knowledge'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
@@ -59,8 +60,12 @@ export function withRecalledMemories<T extends { role: 'user' | 'assistant'; con
 }
 
 export async function setMemoryEnabled(db: Database, identity: KnowledgeIdentity, enabled: boolean) {
-  await db.agentMemorySettings.upsert({
-    where: ownerKey(identity), create: { ...identity, enabled }, update: { enabled, changedAt: new Date() },
+  await db.$transaction(async tx => {
+    // Serialize consent changes with the final Dreamer evidence check.
+    await lockPresence(tx, identity.userId)
+    await tx.agentMemorySettings.upsert({
+      where: ownerKey(identity), create: { ...identity, enabled }, update: { enabled, changedAt: new Date() },
+    })
   })
 }
 

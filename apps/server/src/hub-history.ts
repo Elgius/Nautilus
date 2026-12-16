@@ -61,7 +61,7 @@ export async function reserveTurn(db: Database, owner: Owner, turn: InputTurn, c
     const existing = await tx.hubConversation.findUniqueOrThrow({ where: { organizationId_userId_id: conversation }, select: { agentId: true } })
     if (existing.agentId !== agentId) throw new HTTPException(409, { message: 'Conversation belongs to a different agent.' })
     const key = { ...owner, id }
-    const inserted = await tx.hubTurn.createMany({ data: { ...key, conversationId, prompt, reply, claimToken, createdAt: createdAt === undefined ? undefined : new Date(createdAt) }, skipDuplicates: true })
+    const inserted = await tx.hubTurn.createMany({ data: { ...key, conversationId, prompt, reply, claimToken, dreamerEligible: false, createdAt: createdAt === undefined ? undefined : new Date(createdAt) }, skipDuplicates: true })
     if (claimToken && inserted.count) return null
     const saved = await tx.hubTurn.findUniqueOrThrow({ where: { organizationId_userId_id: key }, select: { ...fields, claimToken: true } })
     if (saved.conversationId !== conversationId || saved.prompt !== prompt) throw new HTTPException(409, { message: 'This turn ID is already in use.' })
