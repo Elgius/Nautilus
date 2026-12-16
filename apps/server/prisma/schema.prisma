@@ -787,7 +787,7 @@ model HubConversation {
 }
 
 model HubTurn {
-  dreamerEligible Boolean @default(true)
+  dreamerEligible Boolean @default(false)
   organizationId String
   userId         String
   id             String @db.Uuid
@@ -809,7 +809,7 @@ model HubTurn {
 
 // Owner-private run archive, independent of the room chat's rolling history.
 model AgentActivityRun {
-  dreamerEligible Boolean @default(true)
+  dreamerEligible Boolean @default(false)
   organizationId String
   roomId String
   userId String

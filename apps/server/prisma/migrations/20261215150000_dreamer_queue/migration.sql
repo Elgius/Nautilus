@@ -1,8 +1,26 @@
 -- AlterTable
-ALTER TABLE "hubTurn" ADD COLUMN     "dreamerEligible" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "hubTurn" ADD COLUMN     "dreamerEligible" BOOLEAN NOT NULL DEFAULT false;
 
 -- AlterTable
-ALTER TABLE "agentActivityRun" ADD COLUMN     "dreamerEligible" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "agentActivityRun" ADD COLUMN     "dreamerEligible" BOOLEAN NOT NULL DEFAULT false;
+
+-- Imports, incomplete replies and clarifications cannot be distinguished by
+-- reply text. Only trust prior server receipts or the legacy alarm importer.
+WITH receipts AS (
+  SELECT "organizationId", "userId", "turnId" AS key FROM "agentMemoryTurn"
+  UNION ALL SELECT "organizationId", "userId", "turnKey" FROM "dreamerReview"
+)
+UPDATE "hubTurn" t SET "dreamerEligible" = true FROM receipts r
+WHERE (t."organizationId", t."userId") = (r."organizationId", r."userId")
+  AND r.key = '[null,' || to_json(t.id)::text || ']';
+
+WITH receipts AS (
+  SELECT "organizationId", "userId", "turnId" AS key FROM "agentMemoryTurn"
+  UNION ALL SELECT "organizationId", "userId", "turnKey" FROM "dreamerReview"
+)
+UPDATE "agentActivityRun" t SET "dreamerEligible" = true FROM receipts r
+WHERE (t."organizationId", t."userId") = (r."organizationId", r."userId")
+  AND r.key = '[' || to_json(t."roomId")::text || ',' || to_json(t.id)::text || ']';
 
 -- AlterTable
 ALTER TABLE "dreamerCorrection" ADD COLUMN     "runId" UUID;
@@ -129,13 +147,16 @@ WHERE (s.enabled IS NULL OR (s.enabled AND s."changedAt" <= t."sourceAt"))
 AND (t."roomId" IS NULL OR EXISTS (SELECT 1 FROM "roomMember" r WHERE r."organizationMemberId"=m.id
   AND r."organizationId"=m."organizationId" AND r."roomId"=t."roomId"));
 
-CREATE VIEW "dreamerMissing" AS
+CREATE VIEW "dreamerUnreviewed" AS
 SELECT c."organizationId", c."userId", c."roomId", c."turnId", c."sourceAt", '[' || c."keyParts" || ']' AS "turnKey"
 FROM "dreamerCandidates" c
 WHERE NOT EXISTS (SELECT 1 FROM "dreamerReview" r WHERE r."organizationId"=c."organizationId"
-  AND r."userId"=c."userId" AND r."turnKey"='[' || c."keyParts" || ']')
-AND NOT EXISTS (SELECT 1 FROM "dreamerJob" j WHERE j."organizationId"=c."organizationId"
-  AND j."userId"=c."userId" AND j."turnKey"='[' || c."keyParts" || ']');
+  AND r."userId"=c."userId" AND r."turnKey"='[' || c."keyParts" || ']');
+
+CREATE VIEW "dreamerMissing" AS
+SELECT c.* FROM "dreamerUnreviewed" c
+WHERE NOT EXISTS (SELECT 1 FROM "dreamerJob" j WHERE j."organizationId"=c."organizationId"
+  AND j."userId"=c."userId" AND j."turnKey"=c."turnKey");
 
 CREATE FUNCTION dreamer_enqueue() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -148,5 +169,5 @@ BEGIN
 END $$;
 CREATE TRIGGER dreamer_room AFTER INSERT OR UPDATE ON "agentActivityRun"
   FOR EACH ROW WHEN (NEW.status='complete' AND NEW.source='manual' AND NEW."dreamerEligible") EXECUTE FUNCTION dreamer_enqueue();
-CREATE TRIGGER dreamer_hub AFTER INSERT OR UPDATE OF "claimToken",reply ON "hubTurn"
+CREATE TRIGGER dreamer_hub AFTER INSERT OR UPDATE OF "claimToken",reply,"dreamerEligible" ON "hubTurn"
   FOR EACH ROW WHEN (NEW."claimToken" IS NULL AND NEW."dreamerEligible") EXECUTE FUNCTION dreamer_enqueue();

@@ -192,7 +192,7 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
       const turnId = crypto.randomUUID()
       await client.agentActivityRun.create({ data: {
         ...identity, roomId: room, id: turnId, agentId: 'dream-test', agentName: 'Dreamer test',
-        title: text, status: 'complete', source: 'manual', revision: 1,
+        title: text, status: 'complete', source: 'manual', revision: 1, dreamerEligible: true,
         instruction: text, reply: 'Understood.', activities: [], commits: [], taskCommits: [],
         createdAt: finishedAt, updatedAt: finishedAt, finishedAt,
       } })
@@ -223,14 +223,24 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
     expect(await dreamerHistory(db, identity)).toEqual([])
 
     await expirePresence()
-    await savedCorrectionChat()
+    const revoked = await savedCorrectionChat()
+    const revokedScope = { ...identity, turnId: revoked.turnId }
     expect(await processNext(db, env, owner, () => propose(correction, () =>
       client.roomMember.delete({ where: sourceMembership })))).toBe('complete')
+    const skipped = await client.dreamerJob.findFirstOrThrow({ where: revokedScope })
+    expect(skipped).toMatchObject({ state: 'skipped', lastError: 'room_access' })
+    expect(await control(db, identity, { action: 'recover' })).toBe(0)
     await client.roomMember.create({ data: { organizationId: org, roomId: room, organizationMemberId: owner, role: 'OWNER' } })
     expect((await listMemories(db, identity))[0]?.text).toBe('Use ISO dates.')
 
-    await savedCorrectionChat()
+    expect(await reconcile(db)).toBe(0)
+    expect(await control(db, identity, { action: 'recover' })).toBe(1)
+    expect(await control(db, identity, { action: 'recover' })).toBe(0)
+    expect(await client.dreamerJob.findFirst({ where: revokedScope })).toMatchObject({
+      id: skipped.id, state: 'pending', trigger: 'recovery', completedAt: null, lastError: null,
+    })
     expect(await processNext(db, env, owner, () => propose('Fabricated evidence.'))).toBe('complete')
+    expect(await client.dreamerAttempt.count({ where: { jobId: skipped.id } })).toBe(2)
     expect((await listMemories(db, identity))[0]?.text).toBe('Use ISO dates.')
     await savedCorrectionChat()
     expect(await processNext(db, env, owner, () => propose(correction))).toBe('complete')
@@ -288,9 +298,15 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
     const conversationId = crypto.randomUUID(), hubId = crypto.randomUUID()
     await client.hubConversation.create({ data: { ...identity, id: conversationId, agentId: agent.id } })
     await client.hubTurn.create({ data: { ...identity, conversationId, id: hubId, prompt: 'Please use simple headings.', reply: '', claimToken: crypto.randomUUID() } })
+    // Historical imports without server provenance cannot be backfilled.
+    const imported = { ...identity, conversationId, id: crypto.randomUUID(), prompt: 'Imported', reply: 'Answer' }
+    await client.hubTurn.create({ data: imported })
+    expect(await reconcile(db)).toBe(0)
+    expect(await control(db, identity, { action: 'recover' })).toBe(0)
+    expect(await client.dreamerJob.count({ where: { ...identity, turnId: imported.id } })).toBe(0)
     const jobScope = { ...identity, turnId: hubId }
     expect(await client.dreamerJob.count({ where: jobScope })).toBe(0)
-    await client.hubTurn.updateMany({ where: { ...identity, id: hubId }, data: { claimToken: null, reply: 'OK.' } })
+    await client.hubTurn.updateMany({ where: { ...identity, id: hubId }, data: { dreamerEligible: true, claimToken: null, reply: 'OK.' } })
     expect(await client.dreamerJob.count({ where: jobScope })).toBe(1)
     await client.dreamerJob.deleteMany({ where: jobScope })
     expect(await reconcile(db, identity)).toBe(1)
@@ -310,13 +326,22 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
     expect(await dueAccounts(db)).toContainEqual({ userId: owner })
     expect(await claim(db, owner)).toBeUndefined()
     expect((await dashboard(db, identity)).counts.retry).toBe(1)
-    expect(await control(db, identity, { action: 'retry' })).toBe(1)
+    expect(await control(db, identity, { action: 'retry' })).toBe(0)
+    await client.dreamerJob.updateMany({ where: jobScope, data: { nextAt: new Date(0) } })
     expect(await processNext(db, env, owner, () => { throw new Error('private configuration') })).toBe('failed')
     const report = await dashboard(db, identity)
     expect(report.counts.needs_attention).toBe(1)
     expect(JSON.stringify(report)).not.toContain('private configuration')
     expect((await dashboard(db, { ...identity, userId: teammate })).runs).toHaveLength(0)
-    await control(db, identity, { action: 'retry' })
+    const retryAfter = new Date(Date.now() + 3600_000)
+    await client.dreamerJob.updateMany({ where: jobScope, data: { nextAt: retryAfter, failures: 9, lastError: 'rate_limit' } })
+    expect((await dashboard(db, identity)).manualRetryAt).toEqual(retryAfter)
+    expect(await control(db, identity, { action: 'retry' })).toBe(0)
+    expect(await control(db, identity, { action: 'now' })).toBe(0)
+    expect(await claim(db, owner)).toBeUndefined()
+    await client.dreamerJob.updateMany({ where: jobScope, data: { nextAt: new Date(0) } })
+    expect(await control(db, identity, { action: 'retry' })).toBe(1)
+    expect(await client.dreamerJob.findFirst({ where: jobScope })).toMatchObject({ state: 'pending', failures: 9 })
     expect(await processNext(db, env, owner, () => propose('Please use simple headings.', async () => {
       await recordPresence(db, owner, { tabId: mainTab, sequence: 5, active: true })
     }, 'add'))).toBe('complete')
@@ -341,7 +366,8 @@ test.skipIf(!connection)('knowledge database: tenant isolation, citations, event
     await client.dreamerJob.updateMany({ where: scope, data: { nextAt: new Date(0) } })
     expect(await processNext(db, env, owner, malformed)).toBe('failed')
     expect(await client.dreamerJob.findFirst({ where: scope })).toMatchObject({ state: 'retry', lastError: 'invalid_output', failures: 2 })
-    await control(db, identity, { action: 'retry' })
+    expect(await control(db, identity, { action: 'retry' })).toBe(0)
+    await client.dreamerJob.updateMany({ where: scope, data: { nextAt: new Date(0) } })
     expect(await processNext(db, env, owner, () => propose(correction, () => control(db, identity, {
       action: 'settings', paused: true, ...schedule,
     })))).toBe('complete')

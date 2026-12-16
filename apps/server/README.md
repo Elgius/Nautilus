@@ -625,7 +625,9 @@ alone omits these SQL objects. The existing DREAMER binding and minute cron are 
 
 PostgreSQL queues eligible manual room replies and finalized Agent Hub chats in
 the chat transaction. Each job stores a reference to the source. Scheduled work,
-pending clarifications and new client imports are excluded. An account-scoped
+pending clarifications and client imports are excluded. Historical turns require
+a server memory receipt, a review receipt or a pending legacy alarm to establish
+eligibility. An account-scoped
 Durable Object wakes the queue, imports legacy alarm entries and dispatches one
 batch at a time. Every five minutes the scheduled handler also discovers up to
 250 missing jobs from the original Dreamer release (29 November 2026 at 13:00 UTC)
@@ -641,12 +643,14 @@ manual edits, revisions and lease ownership before committing. It processes up t
 12 chats from one local day, using overlapping sections for large prompts.
 A review can finish successfully without changing any memory.
 
-Open **Knowledge → Dreamer** for run history, timings, proposal outcomes, evidence,
-undo and controls. **Dream now** bypasses idle time for pending jobs.
-**Review missed chats** also checks older history in batches of 250 and respects
-the current memory consent date. Reviews retry after 1, 5, 15, 30, 60, 180, 360
-and 720 minutes, honoring longer rate-limit delays. Configuration failures and
-exhausted retries stay visible until **Retry failed**. Check the model bindings
+The Dreamer management API exposes run history, timings, proposal outcomes,
+evidence and undo. The `now` action bypasses idle time for pending jobs. The
+`recover` action checks up to 250 missed chats, including jobs skipped for lost
+room access, subject to current membership and memory consent. Automatic recovery
+leaves those skips alone. Reviews retry after 1, 5, 15, 30, 60, 180, 360 and 720
+minutes, honoring longer rate-limit delays. The `retry` action only requeues
+stopped jobs once provider delays expire. It preserves attempt counts and leaves
+scheduled retries alone. Check the model bindings
 for configuration errors. Logs include a run ID and category without raw prompts,
 quotes or provider responses.
 

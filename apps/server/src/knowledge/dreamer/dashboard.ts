@@ -36,8 +36,12 @@ export async function control(db: Database, owner: KnowledgeIdentity, input: z.i
       if (input.action === 'recover') return reconcile(tx, owner)
       const retry = input.action === 'retry'
       const result = await tx.dreamerJob.updateMany({
-        where: { ...owner, state: { in: retry ? ['retry', 'needs_attention'] : ['waiting', 'pending'] } },
-        data: { state: 'pending', trigger: 'manual', nextAt: new Date(), ...(retry ? { failures: 0, lastError: null } : {}) },
+        // Scheduled retries belong to the worker. A manual attempt must
+        // respect Retry-After even when the automatic budget is exhausted.
+        where: { ...owner, ...(retry
+          ? { state: 'needs_attention', nextAt: { lte: new Date() } }
+          : { state: { in: ['waiting', 'pending'] } }) },
+        data: { state: 'pending', trigger: 'manual', nextAt: new Date() },
       })
       return result.count
     },
@@ -89,7 +93,9 @@ export async function dashboard(db: Database, owner: KnowledgeIdentity, cursor?:
   const counts = Object.fromEntries(groups.map((g) => [g.state, g._count]))
   const nextAt = groups.flatMap((g) => (queued.includes(g.state) && g._min.nextAt ? [g._min.nextAt.toISOString()] : [])).sort()[0]
   const retryAt = groups.find((g) => g.state === 'retry')?._min.nextAt
+  const manualRetryAt = groups.find((g) => g.state === 'needs_attention')?._min.nextAt
   return {
+    manualRetryAt: manualRetryAt && manualRetryAt > new Date() ? manualRetryAt : undefined,
     retryAt,
     enabled,
     settings: settings ?? defaults,

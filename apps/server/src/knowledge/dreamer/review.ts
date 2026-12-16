@@ -259,12 +259,14 @@ async function review(db: Database, env: Bindings, work: Batch, resolveModel: ty
       const offset = valid ? batch[index].part.next : job.offset
       const outcome = paused ? 'paused' : !valid ? 'skipped' : offset ? 'partial' : 'completed'
       const pending = paused || outcome === 'partial'
+      const lostAccess = outcome === 'skipped' && job.roomId && eligible.includes(job)
+        && canReview(currentSettings, job.sourceAt) && !await roomAccess(tx, identity, job.roomId)
       if (outcome === 'completed') await tx.dreamerReview.create({ data: { ...identity, turnKey: job.turnKey } })
       await tx.dreamerJob.update({ where: { id: job.id, leaseId: run.id }, data: {
-        leaseId: null, state: pending ? 'pending' : outcome, offset, lastError: null, failures: 0,
+        leaseId: null, state: pending ? 'pending' : outcome, offset, lastError: lostAccess ? 'room_access' : null, failures: 0,
         completedAt: pending ? null : finishedAt, nextAt: finishedAt,
       } })
-      await tx.dreamerAttempt.update({ where: { runId_jobId: { runId: run.id, jobId: job.id } }, data: { outcome } })
+      await tx.dreamerAttempt.update({ where: { runId_jobId: { runId: run.id, jobId: job.id } }, data: { outcome: lostAccess ? 'room_access' : outcome } })
     }
     await tx.dreamerRun.update({ where: { id: run.id }, data: {
       state: paused ? 'paused' : allowed.size ? 'completed' : 'skipped', finishedAt,

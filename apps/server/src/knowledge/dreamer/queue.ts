@@ -13,12 +13,25 @@ const leaseMs = 150_000
 export async function reconcile(db: Tx, owner?: KnowledgeIdentity) {
   const org = owner?.organizationId ?? null,
     user = owner?.userId ?? null
-  return db.$executeRaw`
+  // Explicit recovery can also reopen access skips. The view rechecks
+  // membership, consent, eligibility and receipts before reusing the job.
+  const reopened = owner ? await db.$executeRaw`
+    WITH restored AS (
+      SELECT j.id FROM "dreamerJob" j
+      JOIN "dreamerUnreviewed" c USING ("organizationId","userId","turnKey","sourceAt")
+      WHERE j."organizationId"=${org} AND j."userId"=${user}
+        AND j.state='skipped' AND j."lastError"='room_access'
+      ORDER BY j."sourceAt", j.id LIMIT 250
+    )
+    UPDATE "dreamerJob" SET state='pending', trigger='recovery', "lastError"=NULL, "completedAt"=NULL, "nextAt"=now()
+    WHERE id IN (SELECT id FROM restored)` : 0
+  const inserted = await db.$executeRaw`
     INSERT INTO "dreamerJob" (id,"organizationId","userId","roomId","turnId","sourceAt","turnKey",trigger)
     SELECT gen_random_uuid(), c.*, 'recovery' FROM "dreamerMissing" c
     WHERE ( ${org}::text IS NULL AND "sourceAt" >= '2026-11-29T13:00:00Z' OR
       ("organizationId"=${org} AND "userId"=${user}) )
-    ORDER BY "sourceAt" LIMIT 250 ON CONFLICT DO NOTHING`
+    ORDER BY "sourceAt" LIMIT ${250 - reopened} ON CONFLICT DO NOTHING`
+  return reopened + inserted
 }
 
 async function fail(tx: Tx, id: string, error: ReturnType<typeof classify>) {

@@ -44,10 +44,17 @@ export class Dreamer extends DurableObject<Bindings> {
       if (legacy.size) {
         // Import old alarm payloads before retiring their storage keys.
         for (const [key, { turn }] of legacy) {
-          await db.$executeRaw`INSERT INTO "dreamerJob" (id,"organizationId","userId","roomId","turnId","sourceAt","turnKey",trigger)
-            SELECT gen_random_uuid(), c.*, 'recovery' FROM "dreamerMissing" c
-            WHERE "organizationId"=${turn.organizationId} AND "userId"=${userId} AND "turnId"=${turn.turnId}
-            AND "roomId" IS NOT DISTINCT FROM ${turn.roomId} ON CONFLICT DO NOTHING`
+          // Old alarms were emitted only for finalized server turns. Mark the
+          // exact source and let the normal trigger check consent and receipts.
+          if (turn.roomId === null) {
+            await db.$executeRaw`UPDATE "hubTurn" SET "dreamerEligible"=true
+              WHERE "organizationId"=${turn.organizationId} AND "userId"=${userId}
+              AND id=${turn.turnId}::uuid AND "claimToken" IS NULL`
+          } else {
+            await db.$executeRaw`UPDATE "agentActivityRun" SET "dreamerEligible"=true
+              WHERE "organizationId"=${turn.organizationId} AND "userId"=${userId}
+              AND "roomId"=${turn.roomId} AND id=${turn.turnId} AND status='complete' AND source='manual'`
+          }
           await storage.delete(key)
         }
         await storage.put('userId', userId)
