@@ -86,12 +86,12 @@ agentChat.post('/:agentId/chat', bodyLimit({ maxSize: 256 * 1024 }), async (c) =
     if (result.finishReason === 'stop') await submitMemory(result.text, createdAt, turnIds.id)
     const saved = await db.hubTurn.updateMany({
       where: turnFilter,
-      data: { reply: result.text, documentIds: [...documentIds], citations: result.citations, claimToken: null, createdAt, unread: true },
+      data: { dreamerEligible: result.finishReason === 'stop', reply: result.text, documentIds: [...documentIds], citations: result.citations, claimToken: null, createdAt, unread: true },
     })
     if (!saved.count) throw new HTTPException(409, { message: 'The request expired. Retry the message.' })
     if (c.env.DREAMER && result.finishReason === 'stop') {
       c.executionCtx.waitUntil(queueDreamerTurn(c.env, { ...identity, roomId: null, turnId }).catch(() => {
-        console.error('Dreamer could not queue a saved Hub turn.')
+        console.error('Dreamer wake failed. Hub turn remains queued.')
       }))
     }
     return turn

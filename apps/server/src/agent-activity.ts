@@ -22,7 +22,7 @@ export async function archiveAgentRun(db: Database, identity: ChatIdentity, job:
   const evidence = JSON.stringify({ sources: job.sources ?? [], knowledgeReferences: job.knowledgeReferences })
   await db.$executeRaw`INSERT INTO "agentActivityRun"
     ("organizationId", "roomId", "userId", id, "agentId", "agentName", title, status, source, revision,
-     instruction, reply, error, "errorCode", issues, activities, commits, "taskCommits", evidence, "createdAt", "updatedAt", "startedAt", "finishedAt")
+     instruction, reply, error, "errorCode", issues, activities, commits, "taskCommits", evidence, "createdAt", "updatedAt", "startedAt", "finishedAt", "dreamerEligible")
     SELECT ${identity.organizationId}, ${identity.roomId}, ${identity.userId}, ${job.id}, ${job.agentId}, ${job.agentName},
       ${Array.from(job.instruction).slice(0, 200).join('')}, ${status}, COALESCE(${job.source ?? null}, CASE WHEN EXISTS (
         SELECT 1 FROM "schedulerDelivery" d JOIN "schedulerSchedule" s ON s.id = d."scheduleId"
@@ -30,11 +30,11 @@ export async function archiveAgentRun(db: Database, identity: ChatIdentity, job:
         WHERE d.id = ${job.id} AND e."organizationId" = ${identity.organizationId} AND e."roomId" = ${identity.roomId} AND e."ownerUserId" = ${identity.userId}
       ) THEN 'scheduled' ELSE 'manual' END), ${job.revision}, ${job.instruction}, ${job.reply}, ${job.error ?? null}, ${job.errorCode ?? null}, ${JSON.stringify(job.issues ?? [])}::jsonb,
       ${activities}::jsonb, ${commits}::jsonb, ${taskCommits}::jsonb, ${evidence}::jsonb, ${new Date(job.createdAt)}, ${new Date(job.updatedAt)},
-      ${job.startedAt ? new Date(job.startedAt) : null}, ${job.finishedAt ? new Date(job.finishedAt) : null}
+      ${job.startedAt ? new Date(job.startedAt) : null}, ${job.finishedAt ? new Date(job.finishedAt) : null}, ${!job.question && !identity.scheduledDeliveryId}
     WHERE EXISTS (SELECT 1 FROM room WHERE "organizationId" = ${identity.organizationId} AND id = ${identity.roomId})
       AND EXISTS (SELECT 1 FROM "user" WHERE id = ${identity.userId})
     ON CONFLICT ("organizationId", "roomId", "userId", id) DO UPDATE SET
-      status = EXCLUDED.status, revision = EXCLUDED.revision, reply = EXCLUDED.reply, error = EXCLUDED.error, "errorCode" = EXCLUDED."errorCode", issues = EXCLUDED.issues,
+      "dreamerEligible" = EXCLUDED."dreamerEligible", status = EXCLUDED.status, revision = EXCLUDED.revision, reply = EXCLUDED.reply, error = EXCLUDED.error, "errorCode" = EXCLUDED."errorCode", issues = EXCLUDED.issues,
       activities = EXCLUDED.activities, commits = EXCLUDED.commits, "taskCommits" = EXCLUDED."taskCommits", evidence = EXCLUDED.evidence,
       "updatedAt" = EXCLUDED."updatedAt", "startedAt" = EXCLUDED."startedAt", "finishedAt" = EXCLUDED."finishedAt"
     WHERE "agentActivityRun".revision < EXCLUDED.revision

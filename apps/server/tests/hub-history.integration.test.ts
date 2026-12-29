@@ -11,11 +11,12 @@ test.skipIf(!process.env.TEST_HUB_HISTORY_DATABASE_URL)('hub turns survive reope
   const db = createDatabase(process.env.TEST_HUB_HISTORY_DATABASE_URL!)
   const users = [crypto.randomUUID(), crypto.randomUUID()]
   const orgs = [crypto.randomUUID(), crypto.randomUUID()]
+  const sessionId = crypto.randomUUID()
   const agentId = crypto.randomUUID()
   function client(userId: string, organizationId: string) {
     const app = new Hono<AppEnv>()
     app.use('*', async (c, next) => {
-      c.set('session', { user: { id: userId } } as AppEnv['Variables']['session'])
+      c.set('session', { user: { id: userId }, session: { id: sessionId } } as AppEnv['Variables']['session'])
       c.set('organizationId', organizationId)
       c.set('db', db as unknown as Database)
       await next()
@@ -26,6 +27,7 @@ test.skipIf(!process.env.TEST_HUB_HISTORY_DATABASE_URL)('hub turns survive reope
   }
   try {
     await db.user.createMany({ data: users.map((id) => ({ id, name: 'Hub test', email: id + '@example.invalid' })) })
+    await db.session.create({ data: { id: sessionId, userId: users[0], token: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60_000) } })
     await db.organization.createMany({ data: orgs.map((id) => ({ id, name: 'Hub test', slug: id })) })
     await db.member.createMany({ data: orgs.flatMap((organizationId) => users.map((userId) => ({ id: crypto.randomUUID(), organizationId, userId }))) })
     await db.agent.create({ data: { id: agentId, organizationId: orgs[0], createdByUserId: users[0], name: 'Hub test', nameKey: 'hub test', role: 'Test' } })
@@ -79,6 +81,7 @@ test.skipIf(!process.env.TEST_HUB_HISTORY_DATABASE_URL)('hub turns survive reope
         expect(await response.json()).toMatchObject({ turn: { ...history, prompt: 'Follow up', reply: 'Saved answer' } })
       }
       expect(generations).toBe(1)
+      expect(await db.dreamerJob.count({ where: { organizationId: orgs[0], userId: users[0], turnId: history.id } })).toBe(1)
     } finally { release.resolve(); globalThis.fetch = originalFetch }
     const freshClient = await client(users[0], orgs[0]).request(transcriptPath, read)
     const saved = await freshClient.json() as { turns: { id: string }[] }

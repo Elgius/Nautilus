@@ -16,11 +16,15 @@ async function send(env: Bindings, userId: string, path: string, body: unknown) 
 }
 
 export async function queueDreamerTurn(env: Bindings, turn: DreamerTurn) {
-  const queue = () => send(env, turn.userId, 'turn', turn)
+  const queue = () => wakeDreamer(env, turn.userId)
   try { await queue() }
   catch { await queue() }
 }
 
 export function sendDreamerPresence(env: Bindings, userId: string, signal: PresenceSignal) {
   return send(env, userId, 'presence', { userId, ...signal })
+}
+
+export async function wakeDreamer(env: Bindings, userId: string) {
+  await send(env, userId, 'turn', { userId })
 }

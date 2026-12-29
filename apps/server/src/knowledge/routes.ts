@@ -1,4 +1,6 @@
-import { dreamerHistory, undoDreamerCorrection } from './dreamer/review'
+import { control, controlInput, dashboard } from './dreamer/dashboard'
+import { wakeDreamer } from './dreamer/events'
+import { correctionSource, undoDreamerCorrection } from './dreamer/review'
 import { editMemory, listMemories, memoryEnabled, setMemoryEnabled } from './memory'
 import { containsMemorySecret } from './memory-context'
 import { dispatchTaggedSources } from './dispatch'
@@ -27,7 +29,23 @@ knowledgeRoutes.get('/', async (c) => {
 })
 const memoryOwner = (c: import('hono').Context<AppEnv>) => ({ organizationId: c.get('organizationId'), userId: c.get('session').user.id })
 knowledgeRoutes.get('/dreamer', async (c) => {
-  return c.json({ corrections: await dreamerHistory(c.get('db'), memoryOwner(c)) })
+  const cursor = c.req.query('cursor')
+  if (cursor && !z.uuid().safeParse(cursor).success) throw new HTTPException(400)
+  return c.json({ configured: !!c.env.DREAMER, ...await dashboard(c.get('db'), memoryOwner(c), cursor) })
+})
+knowledgeRoutes.post('/dreamer', async (c) => {
+  const input = controlInput.safeParse(await json(c))
+  if (!input.success) throw new HTTPException(400, { message: 'Invalid Dreamer settings or action.' })
+  const owner = memoryOwner(c)
+  const count = await control(c.get('db'), owner, input.data)
+  c.executionCtx.waitUntil(wakeDreamer(c.env, owner.userId).catch(() => console.error('Dreamer wake failed. Cron will retry.')))
+  return c.json({ count })
+})
+knowledgeRoutes.get('/dreamer/:id/source', async (c) => {
+  const id = z.uuid().safeParse(c.req.param('id'))
+  const source = id.success && await correctionSource(c.get('db'), memoryOwner(c), id.data)
+  if (!source) throw new HTTPException(404, { message: 'The original message is no longer available.' })
+  return c.json(source)
 })
 knowledgeRoutes.post('/dreamer/:id/undo', async (c) => {
   const id = z.uuid().safeParse(c.req.param('id'))

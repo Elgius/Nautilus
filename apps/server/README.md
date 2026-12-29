@@ -616,13 +616,43 @@ automatically recall relevant memories for the user in the current workspace
 while source access remains valid. Model requests use `OPENAI_API_KEY` and
 `LLM_MODEL` with provider storage disabled.
 
-Dreamer queues completed room chats and saved Agent Hub turns for review. A
-visible Nautilus tab renews its presence lease every 25 seconds. After the last
-tab closes or its lease expires, an alarm waits 30 minutes before reviewing
-the day’s queued chats alongside current memories, with changes made that day
-identified in the review. Dreamer checks the presence generation and source access in the
-transaction that applies a correction. Additions, corrections, and updates use verbatim user evidence
-and can be inspected and undone under **Knowledge → Dreamer**.
+### Dreamer
+
+Apply the [queue migration](prisma/migrations/20261215150000_dreamer_queue/migration.sql)
+before releasing the Worker and web client. Use Prisma migrations so the enqueue
+triggers, views and unique index for active reviews are installed. Schema push
+alone omits these SQL objects. The existing DREAMER binding and minute cron are reused.
+
+PostgreSQL queues eligible manual room replies and finalized Agent Hub chats in
+the chat transaction. Each job stores a reference to the source. Scheduled work,
+pending clarifications and client imports are excluded. Historical turns require
+a server memory receipt, a review receipt or a pending legacy alarm to establish
+eligibility. An account-scoped
+Durable Object wakes the queue, imports legacy alarm entries and dispatches one
+batch at a time. Every five minutes the scheduled handler also discovers up to
+250 missing jobs from the original Dreamer release (29 November 2026 at 13:00 UTC)
+onward and wakes up to 40 accounts with due jobs or expired leases. Existing review
+receipts win. Local development needs a running Worker to execute alarms.
+
+Visible tabs renew a 75-second lease every 25 seconds and report elapsed idle time
+without input contents. Defaults are 15 minutes idle or hidden, 5 minutes after
+closing the last tab or losing its lease, and 24 hours maximum wait. These settings
+and pause apply per user and organization. Returning during generation permits
+a valid review to finish. Dreamer checks access, memory consent, source text,
+manual edits, revisions and lease ownership before committing. It processes up to
+12 chats from one local day, using overlapping sections for large prompts.
+A review can finish successfully without changing any memory.
+
+The Dreamer management API exposes run history, timings, proposal outcomes,
+evidence and undo. The `now` action bypasses idle time for pending jobs. The
+`recover` action checks up to 250 missed chats, including jobs skipped for lost
+room access, subject to current membership and memory consent. Automatic recovery
+leaves those skips alone. Reviews retry after 1, 5, 15, 30, 60, 180, 360 and 720
+minutes, honoring longer rate-limit delays. The `retry` action only requeues
+stopped jobs once provider delays expire. It preserves attempt counts and leaves
+scheduled retries alone. Check the model bindings
+for configuration errors. Logs include a run ID and category without raw prompts,
+quotes or provider responses.
 
 Tagged source processing uses a fixed, built-in agent. It receives only one authorized tagged source chunk per model
 call. It has no document mutation, chat-history, browsing, or general search tools.
