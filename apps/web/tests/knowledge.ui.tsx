@@ -24,27 +24,12 @@ for (const scope of ['PERSONAL', 'ORGANIZATION'] as const) states.set(scope, {
 });
 let memoryEnabled = true;
 let memories = [{ id: 'memory', text: 'Use ISO dates', quote: 'Always use ISO dates', sourceRoomId: 'room' }];
-const dreamerCorrection = {
-  id: 'dream-correction', quote: 'From now on, use DD/MM/YYYY.', previousText: 'Use ISO dates.',
-  appliedAt: '2026-11-29T10:00:00Z', undoneAt: null as string | null, sourceRoomId: 'room', canUndo: true,
-};
 Object.assign(globalThis, { fetch: async (input: string, init?: RequestInit) => {
   const url = new URL(String(input), dom.location.origin), method = init?.method ?? 'GET';
   const body = init?.body ? JSON.parse(String(init.body)) : undefined;
   requests.push({ path: url.pathname + url.search, method, body });
   const scope = (body?.scope ?? url.searchParams.get('scope')) as KnowledgeScope;
   if (url.pathname === '/api/dreamer/presence') return new Response(null, { status: 204 });
-  if (url.pathname.endsWith('/dreamer')) return method === 'POST' ? Response.json({ count: 1 }) : Response.json({
-    configured: true, corrections: [dreamerCorrection], counts: { pending: 1, retry: 1 }, enabled: true,
-    settings: { paused: false, idleMinutes: 15, offlineMinutes: 5, maxWaitHours: 24 },
-    reviewed: 2, changes: 1, runs: [{ id: 'review', state: 'completed', trigger: 'idle', startedAt: dreamerCorrection.appliedAt,
-      attempts: [{ number: 1, outcome: 'completed' }], outcomes: [], queueMs: 0 }],
-  });
-  if (method === 'POST' && url.pathname.endsWith('/dreamer/dream-correction/undo')) {
-    dreamerCorrection.undoneAt = '2026-11-29T11:00:00Z';
-    dreamerCorrection.canUndo = false;
-    return Response.json({ undone: true });
-  }
   if (method === 'GET' && url.pathname.endsWith('/history')) return Response.json({ revisions: [{ id: 'revision', revision: 1, title: 'Evidence', body: 'Saved report', createdAt: '2026-11-12T14:00:00Z', citations: [{ id: 'citation', locator: 'Document body; UTF-16 0–20', documentVersionId: 'version', messageHash: null }] }], nextCursor: null });
   if (method === 'POST' && url.pathname.endsWith('/sources')) return Response.json({ source: { id: 'tag' } }, { status: 201 });
   if (url.pathname.endsWith('/memories')) {
@@ -86,16 +71,8 @@ try {
   await click('Forget memory');
   assert.doesNotMatch(container.textContent!, /Use ISO dates/);
   assert.match(container.textContent!, /PRIVATE FINDING/);
-  await click('Dreamer');
-  assert.match(container.textContent!, /Review history/);
-  assert.match(container.textContent!, /No changes/);
-  for (const [button, action] of [['Dream now', 'now'], ['Retry failed', 'retry'], ['Pause', 'settings'], ['Review missed chats', 'recover']]) {
-    await click(button);
-    assert.ok(requests.some(request => request.method === 'POST' && request.body?.action === action));
-  }
-  assert.match(container.textContent!, /From now on, use DD\/MM\/YYYY/);
-  await click('Undo change');
-  assert.match(container.textContent!, /Undone/);
+  assert.deepEqual([...container.querySelectorAll('[aria-label="Knowledge bucket"] button')].map(button => button.textContent), ['Personal', 'Organization']);
+  assert.doesNotMatch(container.textContent!, /Dreamer|Dream now|Review missed chats/i);
   await click('Organization');
   assert.match(container.textContent!, /TEAM FINDING/);
   assert.doesNotMatch(container.textContent!, /PRIVATE FINDING/);

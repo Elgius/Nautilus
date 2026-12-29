@@ -3,8 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import useSWRInfinite from 'swr/infinite';
-import { ArrowUpRight, BookOpen, ChevronDown, FileText, LockKeyhole, MessageSquare, Plus, RefreshCw, Trash2, Moon, Users } from 'lucide-react';
-import { Dreamer } from './dreamer';
+import { ArrowUpRight, LibraryBig, ChevronDown, FileText, LockKeyhole, MessageSquare, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { PersonalMemory } from './personal-memory';
 import { Button } from '@/components/ui/button';
 import { useWorkspaceSession } from '@/components/auth/workspace-session';
@@ -65,9 +64,9 @@ function KnowledgeBucket({ organizationId, userId, scope, canManage }: { organiz
   const hasMore = Boolean(data?.at(-1)?.nextCursor);
   return <section className="knowledge-bucket" aria-labelledby="knowledge-sources-title">
     <div className="knowledge-section-title">
-      <div>
+      <div className="knowledge-count">
         <h2 id="knowledge-sources-title">Tagged sources</h2>
-        {data && <p>{sources.length}{hasMore ? '+' : ''} {sources.length === 1 && !hasMore ? 'source' : 'sources'}</p>}
+        {data && <span>{sources.length}{hasMore ? '+' : ''}</span>}
       </div>
       {base && <Button variant="outline" className="knowledge-control" disabled={busy || !base.enabled} onClick={() => void action('/refresh', 'POST', { scope }, 'Refresh queued. Tagged sources will be checked shortly.')}>
         <RefreshCw aria-hidden="true" />Refresh now
@@ -77,7 +76,7 @@ function KnowledgeBucket({ organizationId, userId, scope, canManage }: { organiz
     {(error || actionError) && <div role="alert" className="knowledge-feedback text-destructive">{actionError || error.message} {error && <Button variant="ghost" size="sm" onClick={() => void mutate()}>Retry</Button>}</div>}
     {!data && !error && <p role="status" className="knowledge-empty text-sm">Loading knowledge…</p>}
     {data && !sources.length && <div className="knowledge-empty">
-      <span className="knowledge-emblem"><BookOpen size={23} aria-hidden="true" /></span>
+      <span className="knowledge-emblem"><LibraryBig size={26} aria-hidden="true" /></span>
       <h3>No tagged sources yet</h3>
       <p>Open a room and choose <strong>Knowledge</strong> on a saved document or message to add it here.</p>
       <Link className="knowledge-source-link knowledge-browse" href="/workspace?view=Rooms">Browse rooms<ArrowUpRight size={15} aria-hidden="true" /></Link>
@@ -115,34 +114,32 @@ function KnowledgeBucket({ organizationId, userId, scope, canManage }: { organiz
 
 export function KnowledgeBase({ organizationId, onCreateRoom }: { organizationId: string; onCreateRoom?: () => void }) {
   const { session } = useWorkspaceSession();
-  const [scope, setScope] = useState<KnowledgeScope | 'DREAMER'>('PERSONAL');
+  const [scope, setScope] = useState<KnowledgeScope>('PERSONAL');
   const admin = canManageOrganization(session.memberships.find((m) => m.organizationId === organizationId)?.role);
   const personal = scope === 'PERSONAL';
-  const dreamer = scope === 'DREAMER';
   return <section className="knowledge-library" aria-labelledby="knowledge-title">
     <header className="knowledge-header">
       <div className="knowledge-intro">
         <div>
           <h1 id="knowledge-title">Knowledge</h1>
-          <p>Findings from tagged documents and room messages.</p>
+          <p>Explore findings from tagged documents and room messages.</p>
         </div>
-        {onCreateRoom && <Button variant="outline" className="knowledge-create" onClick={onCreateRoom}><Plus aria-hidden="true" />Create room</Button>}
+        {onCreateRoom && <Button className="knowledge-create" onClick={onCreateRoom}><Plus aria-hidden="true" />Create room</Button>}
       </div>
       <div className="knowledge-scope" role="group" aria-label="Knowledge bucket">
         <Button variant="ghost" aria-pressed={personal} onClick={() => setScope('PERSONAL')}><LockKeyhole aria-hidden="true" />Personal</Button>
         <Button variant="ghost" aria-pressed={scope === 'ORGANIZATION'} onClick={() => setScope('ORGANIZATION')}><Users aria-hidden="true" />Organization</Button>
-        <Button variant="ghost" aria-pressed={dreamer} onClick={() => setScope('DREAMER')}><Moon aria-hidden="true" />Dreamer</Button>
       </div>
+      <p className="knowledge-visibility" role="status">
+        {personal ? <LockKeyhole size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}
+        {personal ? 'Visible only to you' : 'Shared with your organization'}
+      </p>
     </header>
     <div className="knowledge-index">
-      <p className="knowledge-visibility" role="status">
-        {personal || dreamer ? <LockKeyhole size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}
-        {personal || dreamer ? 'Visible only to you' : 'Shared with your organization'}
-      </p>
-      {dreamer ? <Dreamer key={`${organizationId}:${session.user.id}`} organizationId={organizationId} userId={session.user.id} /> : <div className="knowledge-columns" data-personal={personal}>
+      <div className="knowledge-columns" data-personal={personal}>
         <KnowledgeBucket key={`${organizationId}:${session.user.id}:${scope}`} organizationId={organizationId} userId={session.user.id} scope={scope} canManage={personal || admin} />
         {personal && <PersonalMemory key={`${organizationId}:${session.user.id}`} organizationId={organizationId} userId={session.user.id} />}
-      </div>}
+      </div>
     </div>
   </section>;
 }
